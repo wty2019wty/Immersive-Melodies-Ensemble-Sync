@@ -1,7 +1,5 @@
 package com.immersive.ensemble_sync.client;
 
-import com.immersive.ensemble_sync.Config;
-import com.immersive.ensemble_sync.network.PlayerMusicState;
 import immersive_melodies.client.MelodyProgressManager;
 import immersive_melodies.item.InstrumentItem;
 import immersive_melodies.network.c2s.ItemActionMessage;
@@ -19,12 +17,12 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 纯客户端近似跟随（服务端未安装本附属模组时使用）：
+ * 纯客户端跟随：
  * 1. 通过原版 C2S 包（ItemActionMessage / TrackToggleMessage）把自己的服务端状态切换到目标曲目；
  * 2. 每 tick 在本地用原版 MelodyProgress.overwrite 把播放位置对齐到目标玩家的 START_TIME；
  * 3. 根据目标玩家的播放/暂停状态切换自己的播放/暂停。
  */
-public final class ClientFallbackFollower {
+public final class ClientFollower {
     private static final int SERVER_UPDATE_TIMEOUT_TICKS = 100;
     private static final int STATE_CHANGE_GRACE_TICKS = 40;
     private static final int MAX_SYNCED_TRACK_INDEX = 16;
@@ -36,7 +34,7 @@ public final class ClientFallbackFollower {
     private static int ticksWaitingForActivation;
     private static int stateChangeGraceTicks;
 
-    private ClientFallbackFollower() {
+    private ClientFollower() {
     }
 
     public static boolean start(PlayerMusicState target, boolean syncTracks) {
@@ -70,7 +68,7 @@ public final class ClientFallbackFollower {
         ticksWaitingForActivation = 0;
         stateChangeGraceTicks = 0;
 
-        ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.fallback.success", false,
+        ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.follow.success", false,
                 target.name(), ClientStateCache.melodyDisplayName(melody));
         return true;
     }
@@ -101,7 +99,7 @@ public final class ClientFallbackFollower {
             stopLost(mc);
             return;
         }
-        double range = Config.SYNC_RANGE.get();
+        double range = ClientConfig.SYNC_RANGE.get();
         if (mc.player.distanceTo(target) > range * 2.0) {
             stopLost(mc);
             return;
@@ -234,6 +232,6 @@ public final class ClientFallbackFollower {
 
     private static void stopLost(Minecraft mc) {
         clear();
-        ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.fallback.lost", false);
+        ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.follow.lost", false);
     }
 }

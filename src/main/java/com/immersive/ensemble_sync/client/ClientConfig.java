@@ -8,6 +8,10 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class ClientConfig {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
+    public static final ModConfigSpec.IntValue SYNC_RANGE = BUILDER
+            .comment("可以查看和跟随的玩家最大距离（方块）。")
+            .defineInRange("syncRange", 48, 8, 256);
+
     public static final ModConfigSpec.BooleanValue HUD_ENABLED = BUILDER
             .comment("是否在游戏界面显示附近演奏者的曲目信息。")
             .define("hudEnabled", true);

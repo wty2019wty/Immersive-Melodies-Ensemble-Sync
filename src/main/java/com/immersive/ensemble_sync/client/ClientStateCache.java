@@ -1,7 +1,5 @@
 package com.immersive.ensemble_sync.client;
 
-import com.immersive.ensemble_sync.Config;
-import com.immersive.ensemble_sync.network.PlayerMusicState;
 import immersive_melodies.item.InstrumentItem;
 import immersive_melodies.resources.ClientMelodyManager;
 import immersive_melodies.resources.MelodyDescriptor;
@@ -24,64 +22,17 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 客户端缓存：
- * - 服务端安装本模组时，使用服务端广播的权威状态；
- * - 约 2 秒内没有收到服务端数据时，自动降级为纯客户端模式，直接读取附近玩家手持物品组件。
+ * 纯客户端状态扫描与展示辅助：
+ * 直接读取客户端已加载的玩家实体手持物品组件来构建附近玩家演奏状态。
  */
 public final class ClientStateCache {
-    private static final int FALLBACK_WAIT_TICKS = 40;
-
-    private static volatile List<PlayerMusicState> states = List.of();
-    private static volatile boolean serverAvailable = false;
-    private static ClientLevel currentLevel;
-    private static int ticksWithoutServer = 0;
-
     private ClientStateCache() {
     }
 
-    public static void update(List<PlayerMusicState> newStates) {
-        // 收到新世界的广播时同步记录当前世界，避免随后被误判为旧世界数据而清空
-        currentLevel = Minecraft.getInstance().level;
-        states = List.copyOf(newStates);
-        serverAvailable = true;
-        ticksWithoutServer = 0;
-        ClientFallbackFollower.clear();
-    }
-
     /**
-     * 每个客户端游戏刻调用一次，用于累计等待服务端数据的时间。
+     * 扫描附近玩家并返回按距离排序的列表。
      */
-    public static void tick() {
-        ensureLevel();
-        if (!serverAvailable && currentLevel != null && ticksWithoutServer < Integer.MAX_VALUE) {
-            ticksWithoutServer++;
-        }
-    }
-
-    public static void ensureLevel() {
-        ClientLevel level = Minecraft.getInstance().level;
-        if (level != currentLevel) {
-            currentLevel = level;
-            states = List.of();
-            serverAvailable = false;
-            ticksWithoutServer = 0;
-            ClientFallbackFollower.clear();
-        }
-    }
-
-    public static boolean isServerAvailable() {
-        return serverAvailable;
-    }
-
-    /**
-     * 服务端未安装附属模组且等待超时后，进入纯客户端回退模式。
-     */
-    public static boolean isFallbackActive() {
-        return !serverAvailable && currentLevel != null && ticksWithoutServer >= FALLBACK_WAIT_TICKS;
-    }
-
     public static List<Entry> snapshot() {
-        ensureLevel();
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         LocalPlayer self = mc.player;
@@ -89,47 +40,26 @@ public final class ClientStateCache {
             return List.of();
         }
 
-        List<PlayerMusicState> source;
-        if (serverAvailable) {
-            source = states;
-        } else if (isFallbackActive()) {
-            source = scanLocalPlayers(level, self);
-        } else {
-            return List.of();
-        }
-
+        double range = ClientConfig.SYNC_RANGE.get();
+        double rangeSq = range * range;
         List<Entry> entries = new ArrayList<>();
-        for (PlayerMusicState state : source) {
-            Entity entity = level.getEntity(state.entityId());
-            double distance = entity == null ? Double.POSITIVE_INFINITY : Math.sqrt(self.distanceToSqr(entity));
-            entries.add(new Entry(state, entity, distance));
+        for (AbstractClientPlayer player : level.players()) {
+            if (player == self || self.distanceToSqr(player) > rangeSq) {
+                continue;
+            }
+            PlayerMusicState state = buildLocalState(player);
+            if (state == null) {
+                continue;
+            }
+            double distance = Math.sqrt(self.distanceToSqr(player));
+            entries.add(new Entry(state, player, distance));
         }
         entries.sort(Comparator.comparingDouble(Entry::distance).thenComparingInt(e -> e.state().entityId()));
         return entries;
     }
 
     /**
-     * 纯客户端回退：直接遍历客户端已加载的玩家实体，读取其手持乐器物品组件。
-     * 原版会把 ItemStack 组件同步给附近客户端。
-     */
-    private static List<PlayerMusicState> scanLocalPlayers(ClientLevel level, LocalPlayer self) {
-        double range = Config.SYNC_RANGE.get();
-        double rangeSq = range * range;
-        List<PlayerMusicState> result = new ArrayList<>();
-        for (AbstractClientPlayer player : level.players()) {
-            if (player == self || self.distanceToSqr(player) > rangeSq) {
-                continue;
-            }
-            PlayerMusicState state = buildLocalState(player);
-            if (state != null) {
-                result.add(state);
-            }
-        }
-        return result;
-    }
-
-    /**
-     * 从玩家手持物品的组件构造演奏状态，服务端和纯客户端回退共用数据结构。
+     * 从玩家手持物品的组件构造演奏状态。
      */
     public static PlayerMusicState buildLocalState(Player player) {
         ItemStack stack = findMelodyInstrument(player);
@@ -201,7 +131,7 @@ public final class ClientStateCache {
         if (fallback == null || fallback.isBlank()) {
             fallback = nameKey;
         }
-        // 复用 Immersive Melodies 原版的曲目本地化键，未找到翻译时退回服务端解析出的名称
+        // 复用 Immersive Melodies 原版的曲目本地化键，未找到翻译时退回解析出的名称
         return Component.translatableWithFallback("immersive_melodies.melodies." + nameKey, fallback);
     }
 
