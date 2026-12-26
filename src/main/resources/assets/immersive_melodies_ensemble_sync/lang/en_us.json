@@ -1,7 +1,4 @@
 {
-  "hud.immersive_melodies_ensemble_sync.title": "Ensemble",
-  "hud.immersive_melodies_ensemble_sync.more": "+%s more",
-
   "status.immersive_melodies_ensemble_sync.playing": "Playing",
   "status.immersive_melodies_ensemble_sync.ensemble": "In Ensemble (%s)",
   "status.immersive_melodies_ensemble_sync.paused": "Paused",
@@ -18,13 +15,17 @@
   "message.immersive_melodies_ensemble_sync.follow.no_target": "No nearby performer to follow.",
   "message.immersive_melodies_ensemble_sync.follow.lost": "Follow stopped (target left or changed melody).",
 
+  "chat.immersive_melodies_ensemble_sync.prefix": "[Ensemble] ",
+  "chat.immersive_melodies_ensemble_sync.started": "Ensemble started: %s (%s)",
+  "chat.immersive_melodies_ensemble_sync.ended": "Ensemble ended: %s",
+  "chat.immersive_melodies_ensemble_sync.joined": "%s joined the ensemble: %s (%s players)",
+  "chat.immersive_melodies_ensemble_sync.left": "%s left the ensemble: %s (%s players)",
+  "chat.immersive_melodies_ensemble_sync.you": "You",
+  "chat.immersive_melodies_ensemble_sync.separator": ", ",
+
   "immersive_melodies_ensemble_sync.configuration.title": "Ensemble Sync Settings",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml": "Client Settings",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml.title": "Client Settings",
   "immersive_melodies_ensemble_sync.configuration.syncRange": "Sync Range (blocks)",
-  "immersive_melodies_ensemble_sync.configuration.hudEnabled": "Show Ensemble HUD",
-  "immersive_melodies_ensemble_sync.configuration.hudMaxRows": "HUD Max Rows",
-  "immersive_melodies_ensemble_sync.configuration.hudX": "HUD X Offset",
-  "immersive_melodies_ensemble_sync.configuration.hudY": "HUD Y Offset",
   "immersive_melodies_ensemble_sync.configuration.syncTracks": "Sync Tracks When Following"
 }

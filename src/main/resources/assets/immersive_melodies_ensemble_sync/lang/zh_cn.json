@@ -1,7 +1,4 @@
 {
-  "hud.immersive_melodies_ensemble_sync.title": "合奏",
-  "hud.immersive_melodies_ensemble_sync.more": "还有 %s 位…",
-
   "status.immersive_melodies_ensemble_sync.playing": "演奏中",
   "status.immersive_melodies_ensemble_sync.ensemble": "合奏中 (%s)",
   "status.immersive_melodies_ensemble_sync.paused": "已暂停",
@@ -18,13 +15,17 @@
   "message.immersive_melodies_ensemble_sync.follow.no_target": "附近没有可跟随的演奏者。",
   "message.immersive_melodies_ensemble_sync.follow.lost": "已停止跟随（目标离开或更换了曲目）。",
 
+  "chat.immersive_melodies_ensemble_sync.prefix": "[合奏] ",
+  "chat.immersive_melodies_ensemble_sync.started": "合奏开始：%s（%s）",
+  "chat.immersive_melodies_ensemble_sync.ended": "合奏结束：%s",
+  "chat.immersive_melodies_ensemble_sync.joined": "%s 加入了合奏：%s（%s 人）",
+  "chat.immersive_melodies_ensemble_sync.left": "%s 退出了合奏：%s（%s 人）",
+  "chat.immersive_melodies_ensemble_sync.you": "你",
+  "chat.immersive_melodies_ensemble_sync.separator": "、",
+
   "immersive_melodies_ensemble_sync.configuration.title": "合奏同步设置",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml": "客户端设置",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml.title": "客户端设置",
   "immersive_melodies_ensemble_sync.configuration.syncRange": "同步范围（方块）",
-  "immersive_melodies_ensemble_sync.configuration.hudEnabled": "显示合奏 HUD",
-  "immersive_melodies_ensemble_sync.configuration.hudMaxRows": "HUD 最大行数",
-  "immersive_melodies_ensemble_sync.configuration.hudX": "HUD X 偏移",
-  "immersive_melodies_ensemble_sync.configuration.hudY": "HUD Y 偏移",
   "immersive_melodies_ensemble_sync.configuration.syncTracks": "跟随时同步音轨"
 }

@@ -21,5 +21,6 @@ public final class ClientGameEvents {
         Minecraft mc = Minecraft.getInstance();
         ClientFollower.tick(mc);
         ClientEnsembleAligner.tick(mc);
+        ClientEnsembleNotifier.tick(mc);
     }
 }

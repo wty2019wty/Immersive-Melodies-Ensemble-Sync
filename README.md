@@ -27,7 +27,11 @@ Immersive Melodies 的乐器状态保存在物品组件里：
 
 ## 功能
 
-- **合奏 HUD**：左上角显示范围内其他玩家、曲目、状态（演奏中 / 已暂停 / 已选择）及已播放时间；可配置关闭或调整位置/行数。
+- **合奏聊天通知**：在聊天栏提示合奏状态变化：
+  - 合奏开始：`[合奏] 合奏开始：曲目（玩家A、你…）`；
+  - 有玩家加入/退出：`[合奏] 玩家X 加入了合奏：曲目（3 人）`；
+  - 合奏结束：`[合奏] 合奏结束：曲目`；
+  - 只比对每个游戏刻的合奏组变化，状态不变时不会重复刷屏。
 - **合奏侧栏（集成在原版选曲界面）**：打开 Immersive Melodies 的乐器选曲界面时，左侧自动出现合奏侧栏：
   - 列出最近 6 位玩家，带状态颜色圆点、玩家名和曲目名；
   - 悬停显示乐器、完整曲目名、状态、距离和已播放时间；
@@ -36,7 +40,7 @@ Immersive Melodies 的乐器状态保存在物品组件里：
 - **不占用快捷键**：没有任何按键绑定。
 - **合奏识别与本地对齐**：
   - 按曲目把附近正在演奏的玩家分成合奏组，组内统一以**最早开始者**的时间线播放；
-  - HUD 和选曲侧栏中，同曲目合奏的玩家状态会显示为“合奏中 (N)”，已播放时间也按对齐后的有效起始刻计算，避免误判；
+  - 选曲侧栏中，同曲目合奏的玩家状态会显示为“合奏中 (N)”，已播放时间也按对齐后的有效起始刻计算，避免误判；
   - 运行时关闭原版 `autoSynchronize`（只修改内存字段，不写回原版配置文件），避免原版“最晚开始者优先”的本地覆盖让不同客户端进度错位。
 - **音轨同步**：`syncTracks` 开启时通过原版 `TrackToggleMessage` 把目标玩家启用的音轨设置同步到自己的乐器。
 - **自动停止跟随**：目标离开范围/切换曲目/取消选择，或自己手动暂停/切歌时自动停止。
@@ -49,8 +53,8 @@ Immersive Melodies 的乐器状态保存在物品组件里：
 
 ## 使用
 
-- 进入游戏后，左上角 HUD 会显示 `syncRange` 范围内、手持已选曲乐器的其他玩家。
-- 打开原版 Immersive Melodies 乐器的选曲界面，左侧合奏侧栏会列出附近玩家。
+- 进入游戏后，不再显示常驻 HUD；附近形成合奏时会在聊天栏收到合奏开始/加入/退出/结束通知。
+- 打开原版 Immersive Melodies 乐器的选曲界面，左侧合奏侧栏会列出 `syncRange` 范围内手持已选曲乐器的附近玩家。
 - 点击某一行玩家即可跟随，或点击侧栏底部 **跟随最近演奏者**。
 - 典型流程：领奏者选曲演奏，其他玩家走近后打开选曲界面点击领奏者，乐器会切到同一首曲目，本地进度对齐到领奏者当前进度；领奏者暂停/恢复时自己也会发送原版 `PAUSE`/`CONTINUE` 包跟随。
 - 本模组没有任何快捷键。
@@ -62,9 +66,6 @@ Immersive Melodies 的乐器状态保存在物品组件里：
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
 | `syncRange` | `48`（8–256） | 扫描/跟随的玩家最大距离（方块） |
-| `hudEnabled` | `true` | 是否显示合奏 HUD |
-| `hudMaxRows` | `5`（1–20） | HUD 最多显示玩家数 |
-| `hudX` / `hudY` | `6` / `6` | HUD 左上角偏移 |
 | `syncTracks` | `true` | 跟随时是否同步对方启用的音轨 |
 
 ## 代码结构
@@ -72,11 +73,11 @@ Immersive Melodies 的乐器状态保存在物品组件里：
 全部逻辑在 `com.immersive.ensemble_sync.client` 包，没有任何服务端类或自定义网络包：
 
 - `ClientStateCache`：扫描附近玩家手持物品组件，生成展示状态，并提供名称/状态格式化。
-- `EnsembleHudLayer`：左上角合奏 HUD。
 - `ClientScreenEvents` / `MelodyScreenOverlay`：通过 NeoForge `ScreenEvent` 在原版 `ImmersiveMelodiesScreen` 左侧渲染合奏侧栏并拦截点击（无需 Mixin）。
 - `ClientFollower`：纯客户端跟随，发送原版 `ItemActionMessage` / `TrackToggleMessage` 并镜像暂停/恢复状态。
 - `ClientEnsembleAligner`：客户端本地合奏对齐与合奏组识别，关闭原版 `autoSynchronize` 并用 `MelodyProgress.overwrite` 把同曲目演奏者统一到最早开始者的时间线。
-- `ClientActions` / `ClientGameEvents` / `ClientModEvents` / `ClientConfig` / `EnsembleSyncClient`：操作入口、tick 驱动、HUD 注册、客户端配置与配置界面。
+- `ClientEnsembleNotifier`：合奏组变化检测与聊天栏通知。
+- `ClientActions` / `ClientGameEvents` / `ClientConfig` / `EnsembleSyncClient`：操作入口、tick 驱动、客户端配置与配置界面。
 
 ## 构建
 
@@ -108,4 +109,4 @@ gradlew.bat build
 - 目标处于暂停状态时，暂停位置只能近似镜像，恢复后通过本地覆盖重新对齐。
 - 只能操作自己手里的乐器，不能让其他玩家跟随你。
 - 目标玩家必须手持 Immersive Melodies 乐器且已选择曲目，并在同维度、`syncRange` 范围内。
-- 已通过 `gradlew compileJava` 与 `gradlew build`；尚未在真实双客户端环境中做完整联机实测，建议实际开两个客户端验证显示、跟随进度、暂停恢复和音轨同步。
+- 已通过 `gradlew compileJava` 与 `gradlew build`；尚未在真实双客户端环境中做完整联机实测，建议实际开两个客户端验证选曲侧栏显示、跟随进度、暂停恢复、音轨同步以及合奏聊天通知。
