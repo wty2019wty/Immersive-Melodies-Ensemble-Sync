@@ -1,6 +1,5 @@
 {
   "key.categories.immersive_melodies_ensemble_sync": "Immersive Melodies: Ensemble Sync",
-  "key.immersive_melodies_ensemble_sync.open_panel": "Open Ensemble Panel",
   "key.immersive_melodies_ensemble_sync.follow_nearest": "Follow Nearest Performer",
 
   "hud.immersive_melodies_ensemble_sync.title": "Ensemble",
@@ -12,13 +11,12 @@
   "status.immersive_melodies_ensemble_sync.selected": "Selected",
 
   "screen.immersive_melodies_ensemble_sync.title": "Ensemble Sync",
-  "screen.immersive_melodies_ensemble_sync.follow": "Follow",
   "screen.immersive_melodies_ensemble_sync.follow_nearest": "Follow Nearest Performer",
-  "screen.immersive_melodies_ensemble_sync.close": "Close",
   "screen.immersive_melodies_ensemble_sync.empty": "No nearby player has selected a melody.",
-  "screen.immersive_melodies_ensemble_sync.unavailable": "Waiting for the server... If no response, client-only fallback will be used.",
-  "screen.immersive_melodies_ensemble_sync.fallback_notice": "Client-only fallback: vanilla packets + local progress alignment",
+  "screen.immersive_melodies_ensemble_sync.unavailable_short": "Waiting for server...",
+  "screen.immersive_melodies_ensemble_sync.fallback_notice_short": "Client-only fallback",
   "screen.immersive_melodies_ensemble_sync.truncated": "+%s more nearby players",
+  "screen.immersive_melodies_ensemble_sync.click_to_follow": "Click to follow",
 
   "message.immersive_melodies_ensemble_sync.follow.success": "Now following %s: %s",
   "message.immersive_melodies_ensemble_sync.follow.failed": "Could not sync with that player.",
