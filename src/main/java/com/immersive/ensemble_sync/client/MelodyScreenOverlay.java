@@ -1,6 +1,5 @@
 package com.immersive.ensemble_sync.client;
 
-import com.immersive.ensemble_sync.network.PlayerMusicState;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -13,7 +12,7 @@ import java.util.List;
 
 /**
  * 在原版 Immersive Melodies 乐器选曲界面左侧绘制合奏侧栏。
- * 不依赖 Mixin：通过 NeoForge 的 ScreenEvent 渲染与拦截鼠标点击。
+ * 纯客户端实现，不依赖 Mixin：通过 NeoForge 的 ScreenEvent 渲染与拦截鼠标点击。
  */
 public final class MelodyScreenOverlay {
     private static final int MAX_ROWS = 6;
@@ -21,8 +20,7 @@ public final class MelodyScreenOverlay {
     private static final int PANEL_HEIGHT = 215;
     private static final int MIN_WIDTH = 100;
     private static final int MAX_WIDTH = 200;
-    private static final int HEADER_BASE = 18;
-    private static final int HEADER_FALLBACK = 30;
+    private static final int HEADER_HEIGHT = 18;
     private static final int FOLLOW_BUTTON_HEIGHT = 18;
 
     private MelodyScreenOverlay() {
@@ -33,7 +31,6 @@ public final class MelodyScreenOverlay {
             int y,
             int width,
             int height,
-            int headerHeight,
             int rowsY,
             List<ClientStateCache.Entry> entries,
             int total,
@@ -72,15 +69,13 @@ public final class MelodyScreenOverlay {
         int x = Math.max(4, paperX - width - 4);
         int y = Math.max(4, paperY);
 
-        boolean fallback = ClientStateCache.isFallbackActive();
-        int headerHeight = fallback ? HEADER_FALLBACK : HEADER_BASE;
         List<ClientStateCache.Entry> all = ClientStateCache.snapshot();
         int total = all.size();
         int shown = Math.min(total, MAX_ROWS);
         List<ClientStateCache.Entry> entries = shown == 0 ? List.of() : List.copyOf(all.subList(0, shown));
-        int rowsY = y + headerHeight + 2;
+        int rowsY = y + HEADER_HEIGHT + 2;
         int followButtonY = y + PANEL_HEIGHT - 22;
-        return new Layout(x, y, width, PANEL_HEIGHT, headerHeight, rowsY, entries, total, shown, followButtonY);
+        return new Layout(x, y, width, PANEL_HEIGHT, rowsY, entries, total, shown, followButtonY);
     }
 
     public static void render(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
@@ -105,19 +100,10 @@ public final class MelodyScreenOverlay {
                 Component.translatable("screen.immersive_melodies_ensemble_sync.title"),
                 x + width / 2, y + 5, 0xFFFFFF);
 
-        if (ClientStateCache.isFallbackActive()) {
-            String notice = font.plainSubstrByWidth(
-                    Component.translatable("screen.immersive_melodies_ensemble_sync.fallback_notice_short").getString(),
-                    width - 8);
-            graphics.drawCenteredString(font, notice, x + width / 2, y + 16, 0xC0C0C0);
-        }
-
         if (layout.entries().isEmpty()) {
-            Component message = Component.translatable(
-                    ClientStateCache.isServerAvailable() || ClientStateCache.isFallbackActive()
-                            ? "screen.immersive_melodies_ensemble_sync.empty"
-                            : "screen.immersive_melodies_ensemble_sync.unavailable_short");
-            String text = font.plainSubstrByWidth(message.getString(), width - 10);
+            String text = font.plainSubstrByWidth(
+                    Component.translatable("screen.immersive_melodies_ensemble_sync.empty").getString(),
+                    width - 10);
             graphics.drawCenteredString(font, text, x + width / 2, y + 80, 0xA0A0A0);
         } else {
             for (int i = 0; i < layout.entries().size(); i++) {
