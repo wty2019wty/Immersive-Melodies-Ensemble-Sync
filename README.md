@@ -1,25 +1,119 @@
+# Immersive Melodies: Ensemble Sync
 
-Installation information
-=======
+Immersive Melodies 的 NeoForge 1.21.1 附属模组：**显示附近玩家选了什么音乐**，并支持**一键把自己的乐器同步到对方的曲目与播放进度**。
 
-This template repository can be directly cloned to get you started with a new
-mod. Simply create a new repository cloned from this one, by following the
-instructions provided by [GitHub](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
+## 原版是怎么合奏的（Immersive Melodies 0.8.6 源码分析）
 
-Once you have your clone, simply open the repository in the IDE of your choice. The usual recommendation for an IDE is either IntelliJ IDEA or Eclipse.
+Immersive Melodies 的乐器状态全部保存在物品组件（Data Component）里：
 
-If at any point you are missing libraries in your IDE, or you've run into problems you can
-run `gradlew --refresh-dependencies` to refresh the local cache. `gradlew clean` to reset everything 
-{this does not affect your code} and then start the process again.
+| 组件 | 含义 |
+| --- | --- |
+| `MELODY` | 当前选择的曲目资源 ID |
+| `PLAYING` | 是否处于播放状态（`false` 表示暂停） |
+| `START_TIME` | 开始演奏时的世界游戏刻 |
+| `PAUSED_TIME` | 暂停时的世界游戏刻 |
+| `TRACKS` | 启用的音轨编号列表（空列表表示全部音轨） |
 
-Mapping Names:
-============
-By default, the MDK is configured to use the official mapping names from Mojang for methods and fields 
-in the Minecraft codebase. These names are covered by a specific license. All modders should be aware of this
-license. For the latest license text, refer to the mapping file itself, or the reference copy here:
-https://github.com/NeoForged/NeoForm/blob/main/Mojang.md
+客户端的 `MelodyProgress.updateTime` 使用 `world.getGameTime() - START_TIME` 计算当前播放位置。**所有玩家共享同一个世界游戏刻**，所以两个人只要曲目相同、`START_TIME` 相同，就会自然对齐合奏；如果 `START_TIME` 不同，播放进度就会错开。
 
-Additional Resources: 
-==========
-Community Documentation: https://docs.neoforged.net/  
-NeoForged Discord: https://discord.neoforged.net/
+原版提供的公开 Playback API 也说明了这一点：
+
+- `InstrumentItem.getPlayback(stack)`：读取正在播放的曲目 ID 和起始刻。
+- `InstrumentItem.play(stack, melodyId, startTime, performer)`：按指定起始刻加入演奏，实现同步合奏（README 中明确写的 "To join another performer in sync"）。
+
+但原版还有几个不足：
+
+1. 原版菜单里看不到其他玩家选了什么曲目，需要口头沟通。
+2. 原版没有“一键跟随/同步”按钮；`ItemActionMessage.PLAY` 总是用当前游戏刻开始，无法直接复用对方的 `START_TIME`。
+3. 原版有一个 `MelodyProgressManager.sync`（配置项 `autoSynchronize`）：当附近有其他演奏者时，客户端会**在本地**把自己的播放覆盖成对方的曲目和进度。它只影响本地声音/动画，不修改物品组件，也不通知服务端，所以物品栏里显示的还是自己的曲子，也不可能跨玩家同步。
+
+本附属模组补充的正是这几个缺口：服务端汇总附近玩家手持乐器的真实状态并广播，客户端显示出来；点击/按键跟随由服务端调用原版 `play(stack, melody, startTime, player)`，精确复制对方的曲目、起始刻、播放/暂停状态以及可选的音轨设置。
+
+## 功能
+
+- **合奏 HUD**：左上角常驻显示范围内其他玩家、他们选择的曲目、状态（演奏中 / 已暂停 / 已选择）以及已播放时间；可在客户端配置中关闭或调整位置/行数。
+- **合奏面板**（默认按 `K`）：列出附近玩家、手持乐器、曲目、状态、距离，每一行都有“跟随”按钮。
+- **一键跟随最近演奏者**（默认按 `G`）：优先选择最近一位正在演奏的玩家；没有正在演奏的玩家时退而选择最近一位已选曲的玩家。
+- **精准对齐进度**：服务端读取目标玩家物品上的 `MELODY`、`START_TIME`、`PLAYING`、`PAUSED_TIME`、`TRACKS`，执行同步：
+  - 目标正在演奏：自己的 `START_TIME` 直接设为对方的 `START_TIME`，加入同一进度；
+  - 目标处于暂停：同时复制暂停标记和 `PAUSED_TIME`，双方状态完全一致；
+  - 可选同步音轨：把目标物品上启用的音轨写入自己对应乐器的服务端音轨设置（`ClientConfig.syncTracks`，默认开启）。
+- **只影响自己**：同步请求只修改请求者自己的手持乐器，不会强制改动其他玩家的物品，无需对方同意。
+- **双端要求**：显示和同步需要服务端安装本模组；网络频道使用 `optional`，服务端未安装时客户端不会被踢出，只会显示等待/不可用提示。手持乐器本身仍来自原版 Immersive Melodies。
+
+## 安装
+
+1. Minecraft **1.21.1** + **NeoForge 21.1.x**（使用 21.1.268 编译）。
+2. 安装 **Immersive Melodies 0.8.6+1.21.1 NeoForge**（或兼容 1.21.1 的更新版本）。
+3. 把构建产物 `build/libs/immersive_melodies_ensemble_sync-1.0.0.jar` 放入**客户端**和**服务端**的 `mods` 目录。
+
+## 使用
+
+- 进入游戏后，左上角 HUD 会显示 `syncRange` 范围内、手持已选曲乐器的其他玩家。
+- 按 `K` 打开合奏面板，点击某位玩家右侧的 **跟随**，或点击 **跟随最近演奏者**。
+- 按 `G` 直接一键跟随最近演奏者。
+- 按键可在“选项 → 控制 → 按键绑定”的 `Immersive Melodies: Ensemble Sync` 分类中修改。
+- 典型合奏流程：领奏者先选曲并开始演奏，其他玩家走近后按 `G`（或打开面板点“跟随”），乐器会自动切换到同一首曲目、同一进度；如果领奏者中途暂停，跟随者也会复制暂停状态。
+- 音轨同步：不同乐器可以各弹不同音轨。`syncTracks = true` 时会复制目标玩家物品上的启用音轨；如果不希望改变自己乐器的音轨设置，可在客户端配置里关闭。
+
+## 配置
+
+在“模组 → Immersive Melodies: Ensemble Sync → 配置”中修改（使用 NeoForge 自带的配置界面）。
+
+### 通用配置（common，服务端生效）
+
+| 键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `syncRange` | `48`（8–256） | 可以查看/跟随的玩家最大距离（方块） |
+| `broadcastIntervalTicks` | `10`（1–200） | 服务端扫描并广播状态变化的间隔（20 刻 = 1 秒） |
+
+### 客户端配置（client）
+
+| 键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `hudEnabled` | `true` | 是否显示合奏 HUD |
+| `hudMaxRows` | `5`（1–20） | HUD 最多显示行数 |
+| `hudX` / `hudY` | `6` / `6` | HUD 左上角偏移 |
+| `syncTracks` | `true` | 跟随时是否同步对方启用的音轨 |
+
+## 网络包与代码结构
+
+- `FollowRequestPayload`（C2S）：`targetEntityId` + `syncTracks`，请求服务端把自己的手持乐器同步到目标玩家。
+- `PlayerStatesPayload`（S2C）：附近玩家状态列表（实体 ID、名字、乐器、曲目 ID、曲目显示名、播放/暂停/起始刻）。
+- `ServerEvents`：每 `broadcastIntervalTicks` 刻扫描一次，只对安装了本模组的观察者发送；内容不变时不重复发包。
+- `FollowHandler`：校验同维度/距离/目标曲目后，调用 `InstrumentItem.play(stack, melody, startTime, player)` 并处理暂停状态与音轨设置。
+- `ClientStateCache` / `EnsembleHudLayer` / `EnsembleScreen`：客户端缓存、HUD 与合奏面板。
+- `ClientConfig` / `Config`：客户端与通用配置。
+
+## 构建
+
+依赖的 Immersive Melodies 0.8.6 NeoForge 发布 jar 已放在：
+
+```text
+libs/immersive_melodies-neoforge-0.8.6+1.21.1.jar
+```
+
+它来自 Modrinth 上官方 `0.8.6+1.21.1` NeoForge 发布，仅作为编译/开发运行依赖，不会被打进本模组产物。如需更换版本，替换该文件并同步修改 `build.gradle` 中的路径即可。
+
+```bash
+# Windows
+gradlew.bat build
+
+# Linux / macOS
+./gradlew build
+```
+
+产物：`build/libs/immersive_melodies_ensemble_sync-1.0.0.jar`
+
+构建需要 Java 21 toolchain（当前 Gradle 配置会通过 foojay 自动解析）。
+
+## 验证状态与已知限制
+
+- 已通过 `gradlew compileJava` 与 `gradlew build`，并检查了生成的 jar 与 `neoforge.mods.toml` 元数据。
+- 尚未在真实双客户端/专用服务器环境中完成完整联机实测（本次环境中未启动客户端运行），建议装到整合包后开两个客户端重点验证：
+  1. 玩家 A 选曲演奏，玩家 B 按 HUD/面板看到 A 的曲目并点击跟随，确认双方声音进度一致；
+  2. 玩家 A 暂停后玩家 B 跟随，确认状态与恢复播放一致；
+  3. 不同乐器 + 音轨同步开关的效果。
+- 目标玩家必须手持 Immersive Melodies 乐器且已选择曲目，并且与自己在同一维度、`syncRange` 范围内。
+- 服务端与客户端都需要安装本附属模组才能显示/同步；只装客户端时频道为 optional，不会导致断开，但没有功能。
+- 原版的 `autoSynchronize` 依然存在并会在本地覆盖附近实体的播放表现；本模组的“跟随”是真正修改物品组件与服务端状态，两者兼容。若希望完全由自己控制本地覆盖，可在 Immersive Melodies 自己的配置中关闭 `autoSynchronize`。
