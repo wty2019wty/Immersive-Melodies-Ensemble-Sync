@@ -1,0 +1,13 @@
+{
+  "itemGroup.immersive_melodies_ensemble_sync": "Immersive Melodies: Ensemble Sync Tab",
+  "block.immersive_melodies_ensemble_sync.example_block": "Example Block",
+  "item.immersive_melodies_ensemble_sync.example_item": "Example Item",
+
+  "immersive_melodies_ensemble_sync.configuration.title": "Immersive Melodies: Ensemble Sync Configs",
+  "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.common.toml": "Immersive Melodies: Ensemble Sync Configs",
+  "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.common.toml.title": "Immersive Melodies: Ensemble Sync Configs",
+  "immersive_melodies_ensemble_sync.configuration.items": "Item List",
+  "immersive_melodies_ensemble_sync.configuration.logDirtBlock": "Log Dirt Block",
+  "immersive_melodies_ensemble_sync.configuration.magicNumberIntroduction": "Magic Number Text",
+  "immersive_melodies_ensemble_sync.configuration.magicNumber": "Magic Number"
+}
