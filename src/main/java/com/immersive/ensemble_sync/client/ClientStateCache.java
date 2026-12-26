@@ -18,19 +18,22 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 纯客户端状态扫描与展示辅助：
- * 直接读取客户端已加载的玩家实体手持物品组件来构建附近玩家演奏状态。
+ * 直接读取客户端已加载的玩家实体手持物品组件，并按曲目对演奏中的玩家进行合奏分组，
+ * 把同曲目合奏组的有效起始刻统一为组内最早开始者的起始刻（与实际本地对齐逻辑一致）。
  */
 public final class ClientStateCache {
     private ClientStateCache() {
     }
 
     /**
-     * 扫描附近玩家并返回按距离排序的列表。
+     * 扫描附近玩家（不含自己）并返回按距离排序的列表。
      */
     public static List<Entry> snapshot() {
         Minecraft mc = Minecraft.getInstance();
@@ -40,26 +43,98 @@ public final class ClientStateCache {
             return List.of();
         }
 
-        double range = ClientConfig.SYNC_RANGE.get();
-        double rangeSq = range * range;
         List<Entry> entries = new ArrayList<>();
-        for (AbstractClientPlayer player : level.players()) {
-            if (player == self || self.distanceToSqr(player) > rangeSq) {
+        for (EntityState entityState : effectiveStatesIncludingSelf(level, self)) {
+            PlayerMusicState state = entityState.state();
+            if (state.entityId() == self.getId()) {
                 continue;
             }
-            PlayerMusicState state = buildLocalState(player);
-            if (state == null) {
-                continue;
-            }
-            double distance = Math.sqrt(self.distanceToSqr(player));
-            entries.add(new Entry(state, player, distance));
+            Entity entity = entityState.entity();
+            double distance = entity == null ? Double.POSITIVE_INFINITY : Math.sqrt(self.distanceToSqr(entity));
+            entries.add(new Entry(state, entity, distance));
         }
         entries.sort(Comparator.comparingDouble(Entry::distance).thenComparingInt(e -> e.state().entityId()));
         return entries;
     }
 
     /**
-     * 从玩家手持物品的组件构造演奏状态。
+     * 返回范围内所有玩家（包含自己）的有效演奏状态，用于 UI 展示和本地合奏对齐。
+     * 同曲目且正在演奏的玩家视为一个合奏组，取组内最早 START_TIME（并列取最小实体 ID）作为对齐起始刻。
+     */
+    public static List<EntityState> effectiveStatesIncludingSelf() {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        LocalPlayer self = mc.player;
+        if (level == null || self == null) {
+            return List.of();
+        }
+        return effectiveStatesIncludingSelf(level, self);
+    }
+
+    private static List<EntityState> effectiveStatesIncludingSelf(ClientLevel level, LocalPlayer self) {
+        double range = ClientConfig.SYNC_RANGE.get();
+        double rangeSq = range * range;
+
+        List<EntityState> rawStates = new ArrayList<>();
+        Map<ResourceLocation, List<EntityState>> playingGroups = new HashMap<>();
+        for (AbstractClientPlayer player : level.players()) {
+            if (self.distanceToSqr(player) > rangeSq) {
+                continue;
+            }
+            PlayerMusicState state = buildLocalState(player);
+            if (state == null) {
+                continue;
+            }
+            EntityState entityState = new EntityState(state, player);
+            rawStates.add(entityState);
+            if (state.playing()) {
+                playingGroups.computeIfAbsent(state.melody(), key -> new ArrayList<>()).add(entityState);
+            }
+        }
+
+        Map<ResourceLocation, GroupAlignment> alignments = new HashMap<>();
+        for (Map.Entry<ResourceLocation, List<EntityState>> entry : playingGroups.entrySet()) {
+            long leaderStart = Long.MAX_VALUE;
+            int leaderId = Integer.MAX_VALUE;
+            for (EntityState member : entry.getValue()) {
+                PlayerMusicState state = member.state();
+                if (state.startTime() < leaderStart
+                        || (state.startTime() == leaderStart && state.entityId() < leaderId)) {
+                    leaderStart = state.startTime();
+                    leaderId = state.entityId();
+                }
+            }
+            alignments.put(entry.getKey(), new GroupAlignment(leaderStart, entry.getValue().size()));
+        }
+
+        List<EntityState> result = new ArrayList<>(rawStates.size());
+        for (EntityState raw : rawStates) {
+            PlayerMusicState state = raw.state();
+            if (state.playing()) {
+                GroupAlignment alignment = alignments.get(state.melody());
+                if (alignment != null) {
+                    state = new PlayerMusicState(
+                            state.entityId(),
+                            state.name(),
+                            state.instrument(),
+                            state.melody(),
+                            state.melodyName(),
+                            state.playing(),
+                            state.paused(),
+                            state.hasStartTime(),
+                            alignment.leaderStart(),
+                            alignment.count() >= 2,
+                            alignment.count()
+                    );
+                }
+            }
+            result.add(new EntityState(state, raw.entity()));
+        }
+        return result;
+    }
+
+    /**
+     * 从玩家手持物品的组件构造原始演奏状态。
      */
     public static PlayerMusicState buildLocalState(Player player) {
         ItemStack stack = findMelodyInstrument(player);
@@ -84,7 +159,9 @@ public final class ClientStateCache {
                 playing,
                 paused,
                 startTime != null,
-                startTime == null ? 0L : startTime
+                startTime == null ? 0L : startTime,
+                false,
+                0
         );
     }
 
@@ -148,6 +225,9 @@ public final class ClientStateCache {
 
     public static Component statusText(PlayerMusicState state) {
         if (state.playing()) {
+            if (state.inEnsemble()) {
+                return Component.translatable("status.immersive_melodies_ensemble_sync.ensemble", state.ensembleSize());
+            }
             return Component.translatable("status.immersive_melodies_ensemble_sync.playing");
         }
         if (state.paused()) {
@@ -158,7 +238,7 @@ public final class ClientStateCache {
 
     public static ChatFormatting statusColor(PlayerMusicState state) {
         if (state.playing()) {
-            return ChatFormatting.GREEN;
+            return state.inEnsemble() ? ChatFormatting.AQUA : ChatFormatting.GREEN;
         }
         if (state.paused()) {
             return ChatFormatting.YELLOW;
@@ -176,6 +256,12 @@ public final class ClientStateCache {
             return "?";
         }
         return Math.round(entry.distance()) + "m";
+    }
+
+    private record GroupAlignment(long leaderStart, int count) {
+    }
+
+    public record EntityState(PlayerMusicState state, Entity entity) {
     }
 
     public record Entry(PlayerMusicState state, Entity entity, double distance) {

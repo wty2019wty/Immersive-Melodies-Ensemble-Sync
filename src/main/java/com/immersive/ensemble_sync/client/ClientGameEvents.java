@@ -18,6 +18,8 @@ public final class ClientGameEvents {
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        ClientFollower.tick(Minecraft.getInstance());
+        Minecraft mc = Minecraft.getInstance();
+        ClientFollower.tick(mc);
+        ClientEnsembleAligner.tick(mc);
     }
 }
