@@ -1,5 +1,9 @@
 # Immersive Melodies: Ensemble Sync
 
+[![CI](https://github.com/wty2019wty/Immersive-Melodies-Ensemble-Sync/actions/workflows/ci.yml/badge.svg)](https://github.com/wty2019wty/Immersive-Melodies-Ensemble-Sync/actions/workflows/ci.yml)
+[![Release](https://github.com/wty2019wty/Immersive-Melodies-Ensemble-Sync/actions/workflows/release.yml/badge.svg)](https://github.com/wty2019wty/Immersive-Melodies-Ensemble-Sync/actions/workflows/release.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/wty2019wty/Immersive-Melodies-Ensemble-Sync)](https://github.com/wty2019wty/Immersive-Melodies-Ensemble-Sync/releases)
+
 Immersive Melodies 的 **NeoForge 1.21.1 纯客户端附属模组**：显示附近玩家选了什么音乐，并在原版乐器选曲界面里一键在本地跟随对方的播放。
 
 - **只需安装在客户端**，不需要服务端安装本模组。
@@ -49,7 +53,7 @@ Immersive Melodies 的乐器状态保存在物品组件里：
 
 1. Minecraft **1.21.1** + **NeoForge 21.1.x**（使用 21.1.268 编译）。
 2. 安装 **Immersive Melodies 0.8.6+1.21.1 NeoForge**（或兼容版本）。
-3. 把构建产物 `build/libs/immersive_melodies_ensemble_sync-1.0.1.jar` 放进**客户端**的 `mods` 目录即可；服务端不需要安装本附属模组。
+3. 从 [GitHub Releases](https://github.com/wty2019wty/Immersive-Melodies-Ensemble-Sync/releases) 下载对应的 jar（或自行构建），放进**客户端**的 `mods` 目录即可；服务端不需要安装本附属模组。
 
 ## 使用
 
@@ -97,9 +101,28 @@ gradlew.bat build
 ./gradlew build
 ```
 
-产物：`build/libs/immersive_melodies_ensemble_sync-1.0.1.jar`
+产物：`build/libs/immersive_melodies_ensemble_sync-<版本>.jar`
 
 构建需要 Java 21 toolchain。
+
+## 持续集成与发布
+
+- **CI**（`.github/workflows/ci.yml`）：推送到 `main` 或提交 Pull Request 时，在 GitHub Actions 中自动执行 `./gradlew build` 并上传构建产物。
+- **Release**（`.github/workflows/release.yml`）：推送 `v*` 标签（如 `v1.2.0`）时，校验标签与 `gradle.properties` 中的 `mod_version` 一致，构建模组 jar 并自动创建 GitHub Release、附上 jar 与自动生成的更新说明。
+
+发布新版本流程：
+
+```bash
+# 1. 修改 gradle.properties 中的 mod_version（例如 1.2.0）
+# 2. 提交并推送
+git add gradle.properties
+git commit -m "chore: 发布 1.2.0"
+git push
+
+# 3. 创建并推送标签，触发 Release 工作流
+git tag v1.2.0
+git push origin v1.2.0   # 若远端名为 wty，则为 git push wty v1.2.0
+```
 
 ## 纯客户端模式的限制
 
