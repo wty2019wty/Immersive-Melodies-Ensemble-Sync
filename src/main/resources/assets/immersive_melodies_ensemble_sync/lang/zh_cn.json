@@ -1,6 +1,5 @@
 {
   "key.categories.immersive_melodies_ensemble_sync": "Immersive Melodies：合奏同步",
-  "key.immersive_melodies_ensemble_sync.open_panel": "打开合奏面板",
   "key.immersive_melodies_ensemble_sync.follow_nearest": "跟随最近演奏者",
 
   "hud.immersive_melodies_ensemble_sync.title": "合奏",
@@ -12,13 +11,12 @@
   "status.immersive_melodies_ensemble_sync.selected": "已选择",
 
   "screen.immersive_melodies_ensemble_sync.title": "合奏同步",
-  "screen.immersive_melodies_ensemble_sync.follow": "跟随",
   "screen.immersive_melodies_ensemble_sync.follow_nearest": "跟随最近演奏者",
-  "screen.immersive_melodies_ensemble_sync.close": "关闭",
   "screen.immersive_melodies_ensemble_sync.empty": "附近没有玩家选择曲目。",
-  "screen.immersive_melodies_ensemble_sync.unavailable": "等待服务器响应……若持续无响应将自动切换到纯客户端近似模式。",
-  "screen.immersive_melodies_ensemble_sync.fallback_notice": "纯客户端近似模式：使用原版包切歌并在本地对齐进度",
-  "screen.immersive_melodies_ensemble_sync.truncated": "附近还有 %s 位玩家未显示",
+  "screen.immersive_melodies_ensemble_sync.unavailable_short": "等待服务器…",
+  "screen.immersive_melodies_ensemble_sync.fallback_notice_short": "纯客户端近似模式",
+  "screen.immersive_melodies_ensemble_sync.truncated": "还有 %s 位玩家未显示",
+  "screen.immersive_melodies_ensemble_sync.click_to_follow": "点击跟随",
 
   "message.immersive_melodies_ensemble_sync.follow.success": "已跟随 %s：%s",
   "message.immersive_melodies_ensemble_sync.follow.failed": "无法与该玩家同步。",

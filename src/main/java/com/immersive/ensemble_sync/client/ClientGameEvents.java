@@ -8,7 +8,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 /**
- * 客户端游戏总线事件：处理按键输入。
+ * 客户端游戏总线事件：处理按键输入与纯客户端回退跟随。
  */
 @EventBusSubscriber(modid = EnsembleSync.MODID, value = Dist.CLIENT)
 public final class ClientGameEvents {
@@ -20,12 +20,6 @@ public final class ClientGameEvents {
         Minecraft mc = Minecraft.getInstance();
         ClientStateCache.tick();
         ClientFallbackFollower.tick(mc);
-
-        while (ClientKeys.OPEN_PANEL.consumeClick()) {
-            if (mc.player != null && mc.screen == null) {
-                mc.setScreen(new EnsembleScreen());
-            }
-        }
 
         while (ClientKeys.FOLLOW_NEAREST.consumeClick()) {
             if (mc.player != null && mc.screen == null) {

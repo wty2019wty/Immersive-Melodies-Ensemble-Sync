@@ -19,7 +19,6 @@ public final class ClientModEvents {
 
     @SubscribeEvent
     public static void registerKeys(RegisterKeyMappingsEvent event) {
-        event.register(ClientKeys.OPEN_PANEL);
         event.register(ClientKeys.FOLLOW_NEAREST);
     }
 
