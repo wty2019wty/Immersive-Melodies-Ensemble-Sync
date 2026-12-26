@@ -200,11 +200,13 @@ public final class ClientStateCache {
     }
 
     public static Component melodyName(PlayerMusicState state) {
-        ResourceLocation melody = state.melody();
+        return melodyComponent(state.melody(), state.melodyName());
+    }
+
+    public static Component melodyComponent(ResourceLocation melody, String fallback) {
         String key = melody.getPath().replace(".midi", "").replace(".mid", "");
         String[] split = key.split("/", 2);
         String nameKey = split[split.length - 1];
-        String fallback = state.melodyName();
         if (fallback == null || fallback.isBlank()) {
             fallback = nameKey;
         }
