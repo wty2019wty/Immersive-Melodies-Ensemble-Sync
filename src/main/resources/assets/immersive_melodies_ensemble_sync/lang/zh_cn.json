@@ -1,7 +1,4 @@
 {
-  "key.categories.immersive_melodies_ensemble_sync": "Immersive Melodies：合奏同步",
-  "key.immersive_melodies_ensemble_sync.follow_nearest": "跟随最近演奏者",
-
   "hud.immersive_melodies_ensemble_sync.title": "合奏",
   "hud.immersive_melodies_ensemble_sync.title_fallback": "合奏（纯客户端）",
   "hud.immersive_melodies_ensemble_sync.more": "还有 %s 位…",

@@ -1,7 +1,4 @@
 {
-  "key.categories.immersive_melodies_ensemble_sync": "Immersive Melodies: Ensemble Sync",
-  "key.immersive_melodies_ensemble_sync.follow_nearest": "Follow Nearest Performer",
-
   "hud.immersive_melodies_ensemble_sync.title": "Ensemble",
   "hud.immersive_melodies_ensemble_sync.title_fallback": "Ensemble (Client)",
   "hud.immersive_melodies_ensemble_sync.more": "+%s more",
