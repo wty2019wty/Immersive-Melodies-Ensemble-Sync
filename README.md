@@ -34,6 +34,10 @@ Immersive Melodies 的乐器状态保存在物品组件里：
   - 点击玩家行即可跟随；底部有“跟随最近演奏者”按钮；
   - 屏幕太窄放不下时自动隐藏侧栏，避免遮挡原版界面。
 - **不占用快捷键**：没有任何按键绑定。
+- **合奏识别与本地对齐**：
+  - 按曲目把附近正在演奏的玩家分成合奏组，组内统一以**最早开始者**的时间线播放；
+  - HUD 和选曲侧栏中，同曲目合奏的玩家状态会显示为“合奏中 (N)”，已播放时间也按对齐后的有效起始刻计算，避免误判；
+  - 运行时关闭原版 `autoSynchronize`（只修改内存字段，不写回原版配置文件），避免原版“最晚开始者优先”的本地覆盖让不同客户端进度错位。
 - **音轨同步**：`syncTracks` 开启时通过原版 `TrackToggleMessage` 把目标玩家启用的音轨设置同步到自己的乐器。
 - **自动停止跟随**：目标离开范围/切换曲目/取消选择，或自己手动暂停/切歌时自动停止。
 
@@ -70,7 +74,8 @@ Immersive Melodies 的乐器状态保存在物品组件里：
 - `ClientStateCache`：扫描附近玩家手持物品组件，生成展示状态，并提供名称/状态格式化。
 - `EnsembleHudLayer`：左上角合奏 HUD。
 - `ClientScreenEvents` / `MelodyScreenOverlay`：通过 NeoForge `ScreenEvent` 在原版 `ImmersiveMelodiesScreen` 左侧渲染合奏侧栏并拦截点击（无需 Mixin）。
-- `ClientFollower`：纯客户端跟随，发送原版 `ItemActionMessage` / `TrackToggleMessage` 并在本地用 `MelodyProgress.overwrite` 对齐进度。
+- `ClientFollower`：纯客户端跟随，发送原版 `ItemActionMessage` / `TrackToggleMessage` 并镜像暂停/恢复状态。
+- `ClientEnsembleAligner`：客户端本地合奏对齐与合奏组识别，关闭原版 `autoSynchronize` 并用 `MelodyProgress.overwrite` 把同曲目演奏者统一到最早开始者的时间线。
 - `ClientActions` / `ClientGameEvents` / `ClientModEvents` / `ClientConfig` / `EnsembleSyncClient`：操作入口、tick 驱动、HUD 注册、客户端配置与配置界面。
 
 ## 构建
@@ -98,7 +103,8 @@ gradlew.bat build
 ## 纯客户端模式的限制
 
 - 原版 C2S 包只能让服务端从“当前刻”开始播放，无法把服务端的 `START_TIME` 改成对方已经播放到一半的时间；因此对齐的是**本地播放进度**，不会修改服务端已有的 `START_TIME` 为对方的值。
-- 其他玩家的客户端没有安装本模组时，原版 `autoSynchronize` 可能把附近合奏的本地时间线对齐到你刚开始的新起始刻（听感上可能从头开始）；如果所有合奏成员都安装本模组，各自本地对齐体验更好。
+- 本模组会在装了它的客户端上运行时关闭原版 `autoSynchronize`，改为同曲目最早开始者优先的本地对齐；其他没有安装本模组的玩家客户端仍使用原版“最晚开始者优先”逻辑，可能会把你新开始的曲目当作新时间线（听感上从头开始）。建议一起合奏的玩家都安装本模组。
+- 合奏组识别基于客户端可见的同维度、`syncRange` 范围内正在演奏且曲目相同的玩家（包含自己）；未在附近加载或手持未选曲乐器的玩家不会被计入。
 - 目标处于暂停状态时，暂停位置只能近似镜像，恢复后通过本地覆盖重新对齐。
 - 只能操作自己手里的乐器，不能让其他玩家跟随你。
 - 目标玩家必须手持 Immersive Melodies 乐器且已选择曲目，并在同维度、`syncRange` 范围内。

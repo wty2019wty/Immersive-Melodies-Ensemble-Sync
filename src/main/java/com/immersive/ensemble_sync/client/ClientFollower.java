@@ -1,6 +1,5 @@
 package com.immersive.ensemble_sync.client;
 
-import immersive_melodies.client.MelodyProgressManager;
 import immersive_melodies.item.InstrumentItem;
 import immersive_melodies.network.c2s.ItemActionMessage;
 import immersive_melodies.network.c2s.TrackToggleMessage;
@@ -174,12 +173,8 @@ public final class ClientFollower {
             } else if (activated && ownPaused && stateChangeGraceTicks <= 0) {
                 // 目标仍在演奏但自己处于暂停：视为用户手动暂停，停止跟随
                 clear();
-                return;
             }
-
-            // 本地覆盖播放进度，使其对齐到目标的 START_TIME
-            MelodyProgressManager.INSTANCE.getProgress(mc.player)
-                    .overwrite(followedMelody, targetStart, mc.level.getGameTime());
+            // 本地播放进度由 ClientEnsembleAligner 按“同曲目、最早开始者优先”统一对齐
         } else {
             if (!wePaused) {
                 // 目标暂停/停止：自己也暂停

@@ -3,6 +3,7 @@
   "hud.immersive_melodies_ensemble_sync.more": "+%s more",
 
   "status.immersive_melodies_ensemble_sync.playing": "Playing",
+  "status.immersive_melodies_ensemble_sync.ensemble": "In Ensemble (%s)",
   "status.immersive_melodies_ensemble_sync.paused": "Paused",
   "status.immersive_melodies_ensemble_sync.selected": "Selected",
 

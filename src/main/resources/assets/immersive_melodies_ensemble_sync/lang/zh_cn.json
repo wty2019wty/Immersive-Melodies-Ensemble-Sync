@@ -3,6 +3,7 @@
   "hud.immersive_melodies_ensemble_sync.more": "还有 %s 位…",
 
   "status.immersive_melodies_ensemble_sync.playing": "演奏中",
+  "status.immersive_melodies_ensemble_sync.ensemble": "合奏中 (%s)",
   "status.immersive_melodies_ensemble_sync.paused": "已暂停",
   "status.immersive_melodies_ensemble_sync.selected": "已选择",
 
