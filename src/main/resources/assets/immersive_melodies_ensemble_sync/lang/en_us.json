@@ -4,6 +4,7 @@
   "key.immersive_melodies_ensemble_sync.follow_nearest": "Follow Nearest Performer",
 
   "hud.immersive_melodies_ensemble_sync.title": "Ensemble",
+  "hud.immersive_melodies_ensemble_sync.title_fallback": "Ensemble (Client)",
   "hud.immersive_melodies_ensemble_sync.more": "+%s more",
 
   "status.immersive_melodies_ensemble_sync.playing": "Playing",
@@ -15,7 +16,8 @@
   "screen.immersive_melodies_ensemble_sync.follow_nearest": "Follow Nearest Performer",
   "screen.immersive_melodies_ensemble_sync.close": "Close",
   "screen.immersive_melodies_ensemble_sync.empty": "No nearby player has selected a melody.",
-  "screen.immersive_melodies_ensemble_sync.unavailable": "Waiting for the server... Make sure Ensemble Sync is installed on the server.",
+  "screen.immersive_melodies_ensemble_sync.unavailable": "Waiting for the server... If no response, client-only fallback will be used.",
+  "screen.immersive_melodies_ensemble_sync.fallback_notice": "Client-only fallback: vanilla packets + local progress alignment",
   "screen.immersive_melodies_ensemble_sync.truncated": "+%s more nearby players",
 
   "message.immersive_melodies_ensemble_sync.follow.success": "Now following %s: %s",
@@ -26,6 +28,8 @@
   "message.immersive_melodies_ensemble_sync.follow.no_instrument": "You are not holding an Immersive Melodies instrument.",
   "message.immersive_melodies_ensemble_sync.follow.no_target": "No nearby performer to follow.",
   "message.immersive_melodies_ensemble_sync.follow.waiting": "Waiting for ensemble data from the server. Make sure the mod is installed on both sides.",
+  "message.immersive_melodies_ensemble_sync.fallback.success": "Following %s in client-only mode: %s",
+  "message.immersive_melodies_ensemble_sync.fallback.lost": "Client-only follow stopped (target left or changed melody).",
 
   "immersive_melodies_ensemble_sync.configuration.title": "Ensemble Sync Settings",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.common.toml": "Common Settings",

@@ -39,13 +39,18 @@ Immersive Melodies 的乐器状态全部保存在物品组件（Data Component�
   - 目标处于暂停：同时复制暂停标记和 `PAUSED_TIME`，双方状态完全一致；
   - 可选同步音轨：把目标物品上启用的音轨写入自己对应乐器的服务端音轨设置（`ClientConfig.syncTracks`，默认开启）。
 - **只影响自己**：同步请求只修改请求者自己的手持乐器，不会强制改动其他玩家的物品，无需对方同意。
-- **双端要求**：显示和同步需要服务端安装本模组；网络频道使用 `optional`，服务端未安装时客户端不会被踢出，只会显示等待/不可用提示。手持乐器本身仍来自原版 Immersive Melodies。
+- **双端优先 + 纯客户端自动回退**：
+  - 客户端和服务端都安装时使用上面的**精确同步**模式；
+  - 如果进入世界后约 2 秒（40 刻）内没有收到服务端数据，客户端自动切换到**纯客户端近似模式**：直接读取附近玩家手持物品的组件来显示曲目，跟随则发送原版 Immersive Melodies 的 `ItemActionMessage` / `TrackToggleMessage` 包切换曲目与音轨，并在本地用原版 `MelodyProgress.overwrite` 把播放进度对齐到目标的 `START_TIME`。
+  - 网络频道使用 `optional`，服务端未安装本模组时客户端不会被踢出。手持乐器本身仍来自原版 Immersive Melodies。
 
 ## 安装
 
 1. Minecraft **1.21.1** + **NeoForge 21.1.x**（使用 21.1.268 编译）。
 2. 安装 **Immersive Melodies 0.8.6+1.21.1 NeoForge**（或兼容 1.21.1 的更新版本）。
 3. 把构建产物 `build/libs/immersive_melodies_ensemble_sync-1.0.0.jar` 放入**客户端**和**服务端**的 `mods` 目录。
+   - 只追求“能看到别人选曲 + 本机近似跟随”时可以只在客户端安装，自动走纯客户端回退模式。
+   - 需要跨客户端精确同步物品组件/暂停状态/音轨时，客户端与服务端都要安装。
 
 ## 使用
 
@@ -82,7 +87,8 @@ Immersive Melodies 的乐器状态全部保存在物品组件（Data Component�
 - `PlayerStatesPayload`（S2C）：附近玩家状态列表（实体 ID、名字、乐器、曲目 ID、曲目显示名、播放/暂停/起始刻）。
 - `ServerEvents`：每 `broadcastIntervalTicks` 刻扫描一次，只对安装了本模组的观察者发送；内容不变时不重复发包。
 - `FollowHandler`：校验同维度/距离/目标曲目后，调用 `InstrumentItem.play(stack, melody, startTime, player)` 并处理暂停状态与音轨设置。
-- `ClientStateCache` / `EnsembleHudLayer` / `EnsembleScreen`：客户端缓存、HUD 与合奏面板。
+- `ClientStateCache` / `EnsembleHudLayer` / `EnsembleScreen`：客户端缓存、HUD 与合奏面板；等待服务端超时后自动改用本地扫描玩家手持物品。
+- `ClientFallbackFollower`：纯客户端回退跟随；发送原版 `ItemActionMessage` / `TrackToggleMessage` 并在本地 `MelodyProgress.overwrite` 对齐进度。
 - `ClientConfig` / `Config`：客户端与通用配置。
 
 ## 构建
@@ -113,7 +119,12 @@ gradlew.bat build
 - 尚未在真实双客户端/专用服务器环境中完成完整联机实测（本次环境中未启动客户端运行），建议装到整合包后开两个客户端重点验证：
   1. 玩家 A 选曲演奏，玩家 B 按 HUD/面板看到 A 的曲目并点击跟随，确认双方声音进度一致；
   2. 玩家 A 暂停后玩家 B 跟随，确认状态与恢复播放一致；
-  3. 不同乐器 + 音轨同步开关的效果。
+  3. 不同乐器 + 音轨同步开关的效果；
+  4. 只装客户端时约 2 秒后是否自动切换到纯客户端近似模式。
 - 目标玩家必须手持 Immersive Melodies 乐器且已选择曲目，并且与自己在同一维度、`syncRange` 范围内。
-- 服务端与客户端都需要安装本附属模组才能显示/同步；只装客户端时频道为 optional，不会导致断开，但没有功能。
-- 原版的 `autoSynchronize` 依然存在并会在本地覆盖附近实体的播放表现；本模组的“跟随”是真正修改物品组件与服务端状态，两者兼容。若希望完全由自己控制本地覆盖，可在 Immersive Melodies 自己的配置中关闭 `autoSynchronize`。
+- **纯客户端回退模式的限制**（服务端未安装本模组时）：
+  - 原版客户端包只能让服务端从“当前刻”开始播放，无法把服务端的 `START_TIME` 改成对方已经播放到一半的时间；因此本地通过 `MelodyProgress.overwrite` 把**自己听到的**进度对齐，其他玩家的客户端不会自动获得你本地的覆盖。
+  - 原版 `autoSynchronize` 可能把附近演奏者本地对齐到你的新起始刻（听感上可能从头开始），具体表现取决于各客户端是否开启原版 `autoSynchronize` 及是否也安装了本模组；纯客户端回退只能做到近似合奏。
+  - 目标暂停时的暂停位置在纯客户端模式下只能按“从当前循环起点暂停”近似镜像，恢复后通过本地覆盖重新对齐。
+  - 纯客户端模式只能操作自己的乐器，不能让其他玩家跟随你；需要改别人或精确同步仍需服务端安装。
+- 原版的 `autoSynchronize` 依然存在并会在本地覆盖附近实体的播放表现；本模组双端模式的“跟随”是真正修改物品组件与服务端状态，两者兼容。若希望完全由自己控制本地覆盖，可在 Immersive Melodies 自己的配置中关闭 `autoSynchronize`。

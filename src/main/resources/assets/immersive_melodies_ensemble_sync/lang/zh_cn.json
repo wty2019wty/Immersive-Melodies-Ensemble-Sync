@@ -4,6 +4,7 @@
   "key.immersive_melodies_ensemble_sync.follow_nearest": "跟随最近演奏者",
 
   "hud.immersive_melodies_ensemble_sync.title": "合奏",
+  "hud.immersive_melodies_ensemble_sync.title_fallback": "合奏（纯客户端）",
   "hud.immersive_melodies_ensemble_sync.more": "还有 %s 位…",
 
   "status.immersive_melodies_ensemble_sync.playing": "演奏中",
@@ -15,7 +16,8 @@
   "screen.immersive_melodies_ensemble_sync.follow_nearest": "跟随最近演奏者",
   "screen.immersive_melodies_ensemble_sync.close": "关闭",
   "screen.immersive_melodies_ensemble_sync.empty": "附近没有玩家选择曲目。",
-  "screen.immersive_melodies_ensemble_sync.unavailable": "等待服务器响应……请确认服务端也安装了合奏同步附属模组。",
+  "screen.immersive_melodies_ensemble_sync.unavailable": "等待服务器响应……若持续无响应将自动切换到纯客户端近似模式。",
+  "screen.immersive_melodies_ensemble_sync.fallback_notice": "纯客户端近似模式：使用原版包切歌并在本地对齐进度",
   "screen.immersive_melodies_ensemble_sync.truncated": "附近还有 %s 位玩家未显示",
 
   "message.immersive_melodies_ensemble_sync.follow.success": "已跟随 %s：%s",
@@ -26,6 +28,8 @@
   "message.immersive_melodies_ensemble_sync.follow.no_instrument": "你手里没有拿着 Immersive Melodies 的乐器。",
   "message.immersive_melodies_ensemble_sync.follow.no_target": "附近没有可跟随的演奏者。",
   "message.immersive_melodies_ensemble_sync.follow.waiting": "正在等待服务器发送合奏数据，请确认服务端也安装了这个附属模组。",
+  "message.immersive_melodies_ensemble_sync.fallback.success": "已按纯客户端近似模式跟随 %s：%s",
+  "message.immersive_melodies_ensemble_sync.fallback.lost": "已停止纯客户端跟随（目标离开或更换了曲目）。",
 
   "immersive_melodies_ensemble_sync.configuration.title": "合奏同步设置",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.common.toml": "通用设置",

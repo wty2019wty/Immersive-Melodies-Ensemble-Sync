@@ -18,7 +18,8 @@ public final class ClientGameEvents {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        ClientStateCache.ensureLevel();
+        ClientStateCache.tick();
+        ClientFallbackFollower.tick(mc);
 
         while (ClientKeys.OPEN_PANEL.consumeClick()) {
             if (mc.player != null && mc.screen == null) {
