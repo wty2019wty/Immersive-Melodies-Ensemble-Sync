@@ -1,0 +1,239 @@
+package com.immersive.ensemble_sync.client;
+
+import com.immersive.ensemble_sync.Config;
+import com.immersive.ensemble_sync.network.PlayerMusicState;
+import immersive_melodies.client.MelodyProgressManager;
+import immersive_melodies.item.InstrumentItem;
+import immersive_melodies.network.c2s.ItemActionMessage;
+import immersive_melodies.network.c2s.TrackToggleMessage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 纯客户端近似跟随（服务端未安装本附属模组时使用）：
+ * 1. 通过原版 C2S 包（ItemActionMessage / TrackToggleMessage）把自己的服务端状态切换到目标曲目；
+ * 2. 每 tick 在本地用原版 MelodyProgress.overwrite 把播放位置对齐到目标玩家的 START_TIME；
+ * 3. 根据目标玩家的播放/暂停状态切换自己的播放/暂停。
+ */
+public final class ClientFallbackFollower {
+    private static final int SERVER_UPDATE_TIMEOUT_TICKS = 100;
+    private static final int STATE_CHANGE_GRACE_TICKS = 40;
+    private static final int MAX_SYNCED_TRACK_INDEX = 16;
+
+    private static Integer targetEntityId;
+    private static ResourceLocation followedMelody;
+    private static boolean wePaused;
+    private static boolean activated;
+    private static int ticksWaitingForActivation;
+    private static int stateChangeGraceTicks;
+
+    private ClientFallbackFollower() {
+    }
+
+    public static boolean start(PlayerMusicState target, boolean syncTracks) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) {
+            return false;
+        }
+        if (!hasAnyInstrument(mc.player)) {
+            ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.follow.no_instrument", true);
+            return false;
+        }
+
+        ResourceLocation melody = target.melody();
+        // 原版包：把服务端物品切换为同一曲目并从当前刻开始
+        PacketDistributor.sendToServer(ItemActionMessage.fromStateAndMelody(ItemActionMessage.State.PLAY, melody));
+
+        if (syncTracks) {
+            syncTracksToServer(mc, melody, target.entityId());
+        }
+
+        // 目标未处于演奏状态（暂停/仅选择）时，自己也保持暂停以镜像曲目选择
+        boolean targetStopped = !target.playing();
+        if (targetStopped) {
+            PacketDistributor.sendToServer(ItemActionMessage.fromState(ItemActionMessage.State.PAUSE));
+        }
+
+        targetEntityId = target.entityId();
+        followedMelody = melody;
+        wePaused = targetStopped;
+        activated = false;
+        ticksWaitingForActivation = 0;
+        stateChangeGraceTicks = 0;
+
+        ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.fallback.success", false,
+                target.name(), ClientStateCache.melodyDisplayName(melody));
+        return true;
+    }
+
+    public static void clear() {
+        targetEntityId = null;
+        followedMelody = null;
+        wePaused = false;
+        activated = false;
+        ticksWaitingForActivation = 0;
+        stateChangeGraceTicks = 0;
+    }
+
+    /**
+     * 每个客户端游戏刻调用。
+     */
+    public static void tick(Minecraft mc) {
+        if (targetEntityId == null || followedMelody == null) {
+            return;
+        }
+        if (mc.player == null || mc.level == null) {
+            clear();
+            return;
+        }
+
+        Entity entity = mc.level.getEntity(targetEntityId);
+        if (!(entity instanceof Player target)) {
+            stopLost(mc);
+            return;
+        }
+        double range = Config.SYNC_RANGE.get();
+        if (mc.player.distanceTo(target) > range * 2.0) {
+            stopLost(mc);
+            return;
+        }
+
+        ItemStack targetStack = ClientStateCache.findMelodyInstrument(target);
+        if (targetStack == null) {
+            stopLost(mc);
+            return;
+        }
+        ResourceLocation targetMelody = targetStack.get(InstrumentItem.MELODY);
+        if (targetMelody == null || !followedMelody.equals(targetMelody)) {
+            stopLost(mc);
+            return;
+        }
+
+        // 检查自己手中的乐器是否已经切换到目标曲目，以及是否被用户手动暂停/切歌
+        boolean anyInstrument = false;
+        boolean anyMatch = false;
+        boolean anyOther = false;
+        boolean ownPaused = false;
+        for (ItemStack stack : mc.player.getHandSlots()) {
+            if (!(stack.getItem() instanceof InstrumentItem instrument)) {
+                continue;
+            }
+            anyInstrument = true;
+            if (stack.has(InstrumentItem.MELODY) && followedMelody.equals(stack.get(InstrumentItem.MELODY))) {
+                anyMatch = true;
+                if (instrument.isPaused(stack)) {
+                    ownPaused = true;
+                }
+            } else {
+                anyOther = true;
+            }
+        }
+        if (!anyInstrument) {
+            stopLost(mc);
+            return;
+        }
+        if (activated && (anyOther || !anyMatch)) {
+            // 用户自己切换了曲目或取消选择，停止跟随
+            clear();
+            return;
+        }
+        if (!activated) {
+            if (anyMatch) {
+                activated = true;
+                stateChangeGraceTicks = 0;
+            } else {
+                ticksWaitingForActivation++;
+                if (ticksWaitingForActivation > SERVER_UPDATE_TIMEOUT_TICKS) {
+                    stopLost(mc);
+                }
+                return;
+            }
+        }
+
+        if (stateChangeGraceTicks > 0) {
+            stateChangeGraceTicks--;
+        }
+
+        InstrumentItem targetInstrument = (InstrumentItem) targetStack.getItem();
+        Long targetStart = targetStack.get(InstrumentItem.START_TIME);
+        boolean targetPlaying = targetInstrument.isPlaying(targetStack) && targetStart != null;
+
+        if (targetPlaying) {
+            if (wePaused) {
+                // 目标恢复演奏：自己也恢复
+                PacketDistributor.sendToServer(ItemActionMessage.fromState(ItemActionMessage.State.CONTINUE));
+                wePaused = false;
+                stateChangeGraceTicks = STATE_CHANGE_GRACE_TICKS;
+            } else if (activated && ownPaused && stateChangeGraceTicks <= 0) {
+                // 目标仍在演奏但自己处于暂停：视为用户手动暂停，停止跟随
+                clear();
+                return;
+            }
+
+            // 本地覆盖播放进度，使其对齐到目标的 START_TIME
+            MelodyProgressManager.INSTANCE.getProgress(mc.player)
+                    .overwrite(followedMelody, targetStart, mc.level.getGameTime());
+        } else {
+            if (!wePaused) {
+                // 目标暂停/停止：自己也暂停
+                PacketDistributor.sendToServer(ItemActionMessage.fromState(ItemActionMessage.State.PAUSE));
+                wePaused = true;
+                stateChangeGraceTicks = STATE_CHANGE_GRACE_TICKS;
+            } else if (activated && !ownPaused && stateChangeGraceTicks <= 0) {
+                // 目标仍暂停但自己处于演奏：视为用户手动恢复，停止跟随
+                clear();
+            }
+        }
+    }
+
+    private static boolean hasAnyInstrument(LocalPlayer player) {
+        for (ItemStack stack : player.getHandSlots()) {
+            if (stack.getItem() instanceof InstrumentItem) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void syncTracksToServer(Minecraft mc, ResourceLocation melody, int entityId) {
+        List<Integer> targetTracks = List.of();
+        if (mc.level != null) {
+            Entity entity = mc.level.getEntity(entityId);
+            if (entity instanceof Player target) {
+                ItemStack targetStack = ClientStateCache.findMelodyInstrument(target);
+                if (targetStack != null) {
+                    targetTracks = targetStack.getOrDefault(InstrumentItem.TRACKS, List.of());
+                }
+            }
+        }
+
+        Set<Integer> wanted = new HashSet<>();
+        for (int track : targetTracks) {
+            if (track >= 0) {
+                wanted.add(track);
+            }
+        }
+        for (int i = 0; i < MAX_SYNCED_TRACK_INDEX; i++) {
+            PacketDistributor.sendToServer(new TrackToggleMessage(melody, i, wanted.contains(i)));
+        }
+        for (int track : wanted) {
+            if (track >= MAX_SYNCED_TRACK_INDEX) {
+                PacketDistributor.sendToServer(new TrackToggleMessage(melody, track, true));
+            }
+        }
+    }
+
+    private static void stopLost(Minecraft mc) {
+        clear();
+        ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.fallback.lost", false);
+    }
+}

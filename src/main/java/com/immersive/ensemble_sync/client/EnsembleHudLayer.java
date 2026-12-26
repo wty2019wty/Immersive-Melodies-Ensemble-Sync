@@ -37,7 +37,9 @@ public final class EnsembleHudLayer implements LayeredDraw.Layer {
         long gameTime = mc.level.getGameTime();
         Font font = mc.font;
 
-        Component title = Component.translatable("hud.immersive_melodies_ensemble_sync.title");
+        Component title = Component.translatable(ClientStateCache.isFallbackActive()
+                ? "hud.immersive_melodies_ensemble_sync.title_fallback"
+                : "hud.immersive_melodies_ensemble_sync.title");
         List<Component> lines = new ArrayList<>(shown);
         for (int i = 0; i < shown; i++) {
             ClientStateCache.Entry entry = entries.get(i);

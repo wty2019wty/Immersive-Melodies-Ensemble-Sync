@@ -29,6 +29,7 @@ public class EnsembleScreen extends Screen {
     private int panelY;
     private int panelWidth;
     private int panelHeight;
+    private int headerHeight = 32;
 
     public EnsembleScreen() {
         super(Component.translatable("screen.immersive_melodies_ensemble_sync.title"));
@@ -71,7 +72,9 @@ public class EnsembleScreen extends Screen {
     }
 
     private static List<Integer> signatureOf(List<ClientStateCache.Entry> entries) {
-        List<Integer> result = new ArrayList<>(entries.size());
+        List<Integer> result = new ArrayList<>(entries.size() + 2);
+        result.add(ClientStateCache.isServerAvailable() ? 1 : 0);
+        result.add(ClientStateCache.isFallbackActive() ? 1 : 0);
         for (ClientStateCache.Entry entry : entries) {
             result.add(entry.state().entityId());
         }
@@ -82,17 +85,20 @@ public class EnsembleScreen extends Screen {
         clearWidgets();
         signature = signatureOf(entries);
 
+        boolean fallback = ClientStateCache.isFallbackActive();
+        headerHeight = fallback ? 46 : 32;
+
         int rowCount = Math.max(1, entries.size());
         int truncatedHeight = totalCount > entries.size() ? 11 : 0;
         panelWidth = Math.min(460, Math.max(280, this.width - 40));
-        panelHeight = 32 + rowCount * ROW_HEIGHT + truncatedHeight + 34;
+        panelHeight = headerHeight + rowCount * ROW_HEIGHT + truncatedHeight + 34;
         panelX = (this.width - panelWidth) / 2;
         panelY = (this.height - panelHeight) / 2;
 
         for (int i = 0; i < entries.size(); i++) {
             ClientStateCache.Entry entry = entries.get(i);
             int entityId = entry.state().entityId();
-            int rowY = panelY + 32 + i * ROW_HEIGHT;
+            int rowY = panelY + headerHeight + i * ROW_HEIGHT;
             addRenderableWidget(Button.builder(
                             Component.translatable("screen.immersive_melodies_ensemble_sync.follow"),
                             button -> follow(entityId))
@@ -132,18 +138,23 @@ public class EnsembleScreen extends Screen {
         graphics.fill(panelX, panelY, panelX + panelWidth, panelY + panelHeight, 0xD0101010);
         graphics.fill(panelX, panelY, panelX + panelWidth, panelY + 1, 0xFF505050);
         graphics.drawCenteredString(font, screenTitle, width / 2, panelY + 10, 0xFFFFFF);
+        if (ClientStateCache.isFallbackActive()) {
+            graphics.drawCenteredString(font,
+                    Component.translatable("screen.immersive_melodies_ensemble_sync.fallback_notice"),
+                    width / 2, panelY + 23, 0xC0C0C0);
+        }
 
         if (entries.isEmpty()) {
-            Component message = Component.translatable(ClientStateCache.isServerAvailable()
+            Component message = Component.translatable(ClientStateCache.isServerAvailable() || ClientStateCache.isFallbackActive()
                     ? "screen.immersive_melodies_ensemble_sync.empty"
                     : "screen.immersive_melodies_ensemble_sync.unavailable");
-            graphics.drawCenteredString(font, message, width / 2, panelY + 32 + ROW_HEIGHT / 2 - 4, 0xA0A0A0);
+            graphics.drawCenteredString(font, message, width / 2, panelY + headerHeight + ROW_HEIGHT / 2 - 4, 0xA0A0A0);
         } else {
             long gameTime = minecraft != null && minecraft.level != null ? minecraft.level.getGameTime() : 0L;
             for (int i = 0; i < entries.size(); i++) {
                 ClientStateCache.Entry entry = entries.get(i);
                 PlayerMusicState state = entry.state();
-                int rowY = panelY + 32 + i * ROW_HEIGHT;
+                int rowY = panelY + headerHeight + i * ROW_HEIGHT;
                 int textX = panelX + 12;
 
                 MutableComponent line = Component.empty()
@@ -168,7 +179,7 @@ public class EnsembleScreen extends Screen {
                 Component truncated = Component.translatable(
                         "screen.immersive_melodies_ensemble_sync.truncated",
                         totalCount - entries.size());
-                graphics.drawString(font, truncated, panelX + 12, panelY + 32 + entries.size() * ROW_HEIGHT + 1, 0x909090, false);
+                graphics.drawString(font, truncated, panelX + 12, panelY + headerHeight + entries.size() * ROW_HEIGHT + 1, 0x909090, false);
             }
         }
 
