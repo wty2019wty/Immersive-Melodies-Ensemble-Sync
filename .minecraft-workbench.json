@@ -1,9 +1,0 @@
-{
-  "id": "59e97199-2f1a-4f31-8154-109b93d3faca",
-  "name": "Immersive Melodies: Ensemble Sync",
-  "modId": "immersive_melodies_ensemble_sync",
-  "packageName": "com.immersive.ensemble_sync",
-  "directory": "g:\\immersive_melodies_ensemble_sync\\immersive_melodies_ensemble_sync",
-  "minecraft": "1.21.1",
-  "loader": "neoforge"
-}
