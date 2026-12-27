@@ -16,6 +16,11 @@ public final class ClientConfig {
             .comment("跟随其他玩家时是否同时同步对方启用的音轨。")
             .define("syncTracks", true);
 
+    public static final ModConfigSpec.BooleanValue FORCE_DISABLE_AUTO_SYNC = BUILDER
+            .comment("是否强制关闭原版 autoSynchronize（最晚开始者优先），改用本模组的同曲目最早开始者优先对齐。"
+                    + "关闭后本模组不再干预，沿用原版 autoSynchronize 配置及其行为。")
+            .define("forceDisableAutoSync", true);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     private ClientConfig() {

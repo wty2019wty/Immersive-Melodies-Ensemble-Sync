@@ -19,12 +19,23 @@ import java.util.Set;
 /**
  * 合奏聊天通知：
  * 比较每个游戏刻的合奏组变化，在聊天栏提示合奏开始、结束、玩家加入和退出。
+ *
+ * 防误触：其他玩家的物品组件存在同步延迟，逐刻 diff 可能读到中间状态，
+ * 造成“加入 → 退出 → 加入”的刷屏。因此成员集合变化需连续保持
+ * {@link #MEMBERSHIP_STABLE_TICKS} 刻才提交并通知。
  */
 public final class ClientEnsembleNotifier {
+    /** 合奏组成员变化需连续保持的刻数（0.5 秒），短于该时长的抖动不提交通知。 */
+    private static final int MEMBERSHIP_STABLE_TICKS = 10;
+
     private static Object lastLevel;
     private static Map<ResourceLocation, Set<Integer>> previousGroups = new HashMap<>();
     private static Map<Integer, String> previousNames = new HashMap<>();
     private static Map<ResourceLocation, String> previousMelodyNames = new HashMap<>();
+
+    /** 待确认的成员集合及其已保持的刻数，稳定后才与 previousGroups 比较并提交。 */
+    private static Map<ResourceLocation, Set<Integer>> pendingGroups = new HashMap<>();
+    private static int pendingStableTicks;
 
     private ClientEnsembleNotifier() {
     }
@@ -39,6 +50,8 @@ public final class ClientEnsembleNotifier {
             previousGroups = new HashMap<>();
             previousNames = new HashMap<>();
             previousMelodyNames = new HashMap<>();
+            pendingGroups = new HashMap<>();
+            pendingStableTicks = 0;
         }
 
         LocalPlayer self = mc.player;
@@ -54,6 +67,17 @@ public final class ClientEnsembleNotifier {
             if (state.playing() && state.inEnsemble()) {
                 currentGroups.computeIfAbsent(state.melody(), key -> new HashSet<>()).add(state.entityId());
             }
+        }
+
+        // 成员稳定窗口：集合发生变化时重新计时，持续 MEMBERSHIP_STABLE_TICKS 刻一致后才提交通知
+        if (!currentGroups.equals(pendingGroups)) {
+            pendingGroups = currentGroups;
+            pendingStableTicks = 0;
+            return;
+        }
+        if (pendingStableTicks < MEMBERSHIP_STABLE_TICKS) {
+            pendingStableTicks++;
+            return;
         }
 
         Set<ResourceLocation> melodies = new HashSet<>(previousGroups.keySet());
@@ -125,6 +149,8 @@ public final class ClientEnsembleNotifier {
             previousGroups = new HashMap<>();
             previousNames = new HashMap<>();
             previousMelodyNames = new HashMap<>();
+            pendingGroups = new HashMap<>();
+            pendingStableTicks = 0;
         }
     }
 
