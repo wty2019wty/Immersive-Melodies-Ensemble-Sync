@@ -15,7 +15,6 @@ import java.util.List;
  * 纯客户端实现，不依赖 Mixin：通过 NeoForge 的 ScreenEvent 渲染与拦截鼠标点击。
  */
 public final class MelodyScreenOverlay {
-    private static final int MAX_ROWS = 6;
     private static final int ROW_HEIGHT = 22;
     private static final int PANEL_HEIGHT = 215;
     private static final int MIN_WIDTH = 100;
@@ -24,6 +23,14 @@ public final class MelodyScreenOverlay {
     private static final int FOLLOW_BUTTON_HEIGHT = 18;
 
     private MelodyScreenOverlay() {
+    }
+
+    /** 当前滚动偏移（以行计），静态持有以便滚轮事件与渲染共享。 */
+    private static int scrollOffset = 0;
+
+    /** 界面关闭时重置滚动位置，下次打开回到顶部。 */
+    public static void resetScroll() {
+        scrollOffset = 0;
     }
 
     private record Layout(
@@ -35,6 +42,9 @@ public final class MelodyScreenOverlay {
             List<ClientStateCache.Entry> entries,
             int total,
             int shown,
+            int scrollOffset,
+            int maxScroll,
+            int rowsPerPage,
             int followButtonY
     ) {
         boolean contains(double mouseX, double mouseY) {
@@ -71,11 +81,42 @@ public final class MelodyScreenOverlay {
 
         List<ClientStateCache.Entry> all = ClientStateCache.snapshot();
         int total = all.size();
-        int shown = Math.min(total, MAX_ROWS);
-        List<ClientStateCache.Entry> entries = shown == 0 ? List.of() : List.copyOf(all.subList(0, shown));
         int rowsY = y + HEADER_HEIGHT + 2;
         int followButtonY = y + PANEL_HEIGHT - 22;
-        return new Layout(x, y, width, PANEL_HEIGHT, rowsY, entries, total, shown, followButtonY);
+        // 行区域 = 标题栏与跟随按钮之间；可见行数由可用高度决定，超出部分滚动查看
+        int rowsAreaHeight = followButtonY - rowsY - 2;
+        int rowsPerPage = Math.max(1, rowsAreaHeight / ROW_HEIGHT);
+        int maxScroll = Math.max(0, total - rowsPerPage);
+        if (scrollOffset > maxScroll) {
+            scrollOffset = maxScroll;
+        }
+        if (scrollOffset < 0) {
+            scrollOffset = 0;
+        }
+        int shown = Math.min(rowsPerPage, total - scrollOffset);
+        List<ClientStateCache.Entry> entries = shown == 0
+                ? List.of()
+                : List.copyOf(all.subList(scrollOffset, scrollOffset + shown));
+        return new Layout(x, y, width, PANEL_HEIGHT, rowsY, entries, total, shown,
+                scrollOffset, maxScroll, rowsPerPage, followButtonY);
+    }
+
+    /**
+     * 处理滚轮滚动。返回值表示事件是否已被侧栏消费。
+     */
+    public static boolean mouseScrolled(Screen screen, double scrollDelta) {
+        Layout layout = layout(screen);
+        if (layout == null || layout.total() <= layout.rowsPerPage()) {
+            return false;
+        }
+        // 一个滚轮刻度约移动一行
+        int next = layout.scrollOffset() - (int) Math.round(scrollDelta);
+        next = Math.max(0, Math.min(layout.maxScroll(), next));
+        if (next == layout.scrollOffset()) {
+            return false;
+        }
+        scrollOffset = next;
+        return true;
     }
 
     public static void render(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
@@ -128,12 +169,21 @@ public final class MelodyScreenOverlay {
                 graphics.drawString(font, melody, x + 14, rowY + 12, 0x55FFFF, false);
             }
 
-            if (layout.total() > layout.shown()) {
-                String truncated = Component.translatable(
-                        "screen.immersive_melodies_ensemble_sync.truncated",
-                        layout.total() - layout.shown()).getString();
-                graphics.drawString(font, font.plainSubstrByWidth(truncated, width - 10),
-                        x + 5, layout.rowsY() + layout.shown() * ROW_HEIGHT + 1, 0x909090, false);
+            // 列表超出一屏时绘制滚动条（行区域右侧），并显示总人数
+            if (layout.total() > layout.rowsPerPage()) {
+                int areaY = layout.rowsY();
+                int areaHeight = layout.rowsPerPage() * ROW_HEIGHT;
+                int barX = x + width - 3;
+                graphics.fill(barX, areaY, barX + 2, areaY + areaHeight, 0x40FFFFFF);
+                float thumbRatio = (float) layout.rowsPerPage() / layout.total();
+                int thumbHeight = Math.max(6, (int) (areaHeight * thumbRatio));
+                int thumbTravel = areaHeight - thumbHeight;
+                int thumbY = areaY + (int) (thumbTravel * (float) layout.scrollOffset() / layout.maxScroll());
+                graphics.fill(barX, thumbY, barX + 2, thumbY + thumbHeight, 0xFFA0A0A0);
+
+                String count = Component.translatable(
+                        "screen.immersive_melodies_ensemble_sync.count", layout.total()).getString();
+                graphics.drawString(font, count, x + 5, areaY + areaHeight + 1, 0x909090, false);
             }
         }
 
