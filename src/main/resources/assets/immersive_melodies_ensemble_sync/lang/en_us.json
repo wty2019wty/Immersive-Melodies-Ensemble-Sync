@@ -7,7 +7,7 @@
   "screen.immersive_melodies_ensemble_sync.title": "Ensemble Sync",
   "screen.immersive_melodies_ensemble_sync.follow_nearest": "Follow Nearest Performer",
   "screen.immersive_melodies_ensemble_sync.empty": "No nearby player has selected a melody.",
-  "screen.immersive_melodies_ensemble_sync.truncated": "+%s more nearby players",
+  "screen.immersive_melodies_ensemble_sync.count": "%s nearby players (scroll)",
   "screen.immersive_melodies_ensemble_sync.click_to_follow": "Click to follow",
 
   "message.immersive_melodies_ensemble_sync.follow.success": "Now following %s: %s",

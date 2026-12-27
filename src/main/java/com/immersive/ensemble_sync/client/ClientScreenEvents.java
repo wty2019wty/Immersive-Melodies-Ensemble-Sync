@@ -29,4 +29,19 @@ public final class ClientScreenEvents {
             event.setCanceled(true);
         }
     }
+
+    @SubscribeEvent
+    public static void onMouseScrolled(ScreenEvent.MouseScrolled.Pre event) {
+        if (event.getScreen() instanceof ImmersiveMelodiesScreen screen
+                && MelodyScreenOverlay.mouseScrolled(screen, event.getScrollDeltaY())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onScreenClosing(ScreenEvent.Closing event) {
+        if (event.getScreen() instanceof ImmersiveMelodiesScreen) {
+            MelodyScreenOverlay.resetScroll();
+        }
+    }
 }
