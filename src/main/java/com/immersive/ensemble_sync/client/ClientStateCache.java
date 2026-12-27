@@ -6,13 +6,12 @@ import immersive_melodies.resources.MelodyDescriptor;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -25,7 +24,7 @@ import java.util.Map;
 
 /**
  * 纯客户端状态扫描与展示辅助：
- * 直接读取客户端已加载的玩家实体手持物品组件，并按曲目对演奏中的玩家进行合奏分组，
+ * 直接读取客户端已加载的玩家与生物实体手持物品组件，并按曲目对演奏中的实体进行合奏分组，
  * 把同曲目合奏组的有效起始刻统一为组内最早开始者的起始刻（与实际本地对齐逻辑一致）。
  *
  * 全量扫描带 {@link #SCAN_INTERVAL_TICKS} 刻的节流缓存：对齐器、聊天通知与侧栏共用同一份
@@ -72,8 +71,8 @@ public final class ClientStateCache {
     }
 
     /**
-     * 返回范围内所有玩家（包含自己）的有效演奏状态，用于 UI 展示和本地合奏对齐。
-     * 同曲目且正在演奏的玩家视为一个合奏组，取组内最早 START_TIME（并列取最小实体 ID）作为对齐起始刻。
+     * 返回范围内所有玩家与生物（包含自己）的有效演奏状态，用于 UI 展示和本地合奏对齐。
+     * 同曲目且正在演奏的实体视为一个合奏组，取组内最早 START_TIME（并列取最小实体 ID）作为对齐起始刻。
      *
      * 结果按 {@link #SCAN_INTERVAL_TICKS} 节流缓存；维度切换时自动失效。
      */
@@ -101,15 +100,19 @@ public final class ClientStateCache {
 
         List<EntityState> rawStates = new ArrayList<>();
         Map<ResourceLocation, List<EntityState>> playingGroups = new HashMap<>();
-        for (AbstractClientPlayer player : level.players()) {
-            if (self.distanceToSqr(player) > rangeSq) {
+        // 与原版 sync 一致：玩家与手持乐器的生物都参与合奏（entitiesForRendering 覆盖客户端追踪的全部实体）
+        for (Entity entity : level.entitiesForRendering()) {
+            if (!(entity instanceof LivingEntity living)) {
                 continue;
             }
-            PlayerMusicState state = buildLocalState(player);
+            if (self.distanceToSqr(living) > rangeSq) {
+                continue;
+            }
+            PlayerMusicState state = buildLocalState(living);
             if (state == null) {
                 continue;
             }
-            EntityState entityState = new EntityState(state, player);
+            EntityState entityState = new EntityState(state, living);
             rawStates.add(entityState);
             if (state.playing()) {
                 playingGroups.computeIfAbsent(state.melody(), key -> new ArrayList<>()).add(entityState);
@@ -158,10 +161,10 @@ public final class ClientStateCache {
     }
 
     /**
-     * 从玩家手持物品的组件构造原始演奏状态。
+     * 从（玩家或生物）手持物品的组件构造原始演奏状态。
      */
-    public static PlayerMusicState buildLocalState(Player player) {
-        ItemStack stack = findMelodyInstrument(player);
+    public static PlayerMusicState buildLocalState(LivingEntity entity) {
+        ItemStack stack = findMelodyInstrument(entity);
         if (stack == null) {
             return null;
         }
@@ -175,8 +178,8 @@ public final class ClientStateCache {
         boolean playing = instrument.isPlaying(stack) && startTime != null;
         ResourceLocation instrumentId = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return new PlayerMusicState(
-                player.getId(),
-                player.getName().getString(),
+                entity.getId(),
+                entity.getName().getString(),
                 instrumentId,
                 melody,
                 melodyDisplayName(melody),
@@ -189,8 +192,11 @@ public final class ClientStateCache {
         );
     }
 
-    public static ItemStack findMelodyInstrument(Player player) {
-        for (ItemStack stack : player.getHandSlots()) {
+    /**
+     * 返回实体主手/副手中第一个选曲的乐器，没有则返回 null。
+     */
+    public static ItemStack findMelodyInstrument(LivingEntity entity) {
+        for (ItemStack stack : entity.getHandSlots()) {
             if (stack.getItem() instanceof InstrumentItem && stack.has(InstrumentItem.MELODY)) {
                 return stack;
             }

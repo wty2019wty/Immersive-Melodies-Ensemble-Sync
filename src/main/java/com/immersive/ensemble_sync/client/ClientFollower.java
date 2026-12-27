@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -16,10 +16,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 纯客户端跟随：
+ * 纯客户端跟随（目标可以是玩家或生物）：
  * 1. 通过原版 C2S 包（ItemActionMessage / TrackToggleMessage）把自己的服务端状态切换到目标曲目；
- * 2. 每 tick 在本地用原版 MelodyProgress.overwrite 把播放位置对齐到目标玩家的 START_TIME；
- * 3. 根据目标玩家的播放/暂停状态切换自己的播放/暂停。
+ * 2. 每 tick 在本地用原版 MelodyProgress.overwrite 把播放位置对齐到目标的 START_TIME；
+ * 3. 根据目标的播放/暂停状态切换自己的播放/暂停。
  *
  * 防误触：目标与自己的物品组件都存在网络同步延迟，逐刻反应容易读到中间状态。
  * 因此依赖组件的“软停止条件”与“目标播放状态镜像”都带有
@@ -116,7 +116,7 @@ public final class ClientFollower {
         }
 
         Entity entity = mc.level.getEntity(targetEntityId);
-        if (!(entity instanceof Player target)) {
+        if (!(entity instanceof LivingEntity target)) {
             stopLost(mc);
             return;
         }
@@ -242,7 +242,7 @@ public final class ClientFollower {
         List<Integer> targetTracks = List.of();
         if (mc.level != null) {
             Entity entity = mc.level.getEntity(entityId);
-            if (entity instanceof Player target) {
+            if (entity instanceof LivingEntity target) {
                 ItemStack targetStack = ClientStateCache.findMelodyInstrument(target);
                 if (targetStack != null) {
                     targetTracks = targetStack.getOrDefault(InstrumentItem.TRACKS, List.of());
