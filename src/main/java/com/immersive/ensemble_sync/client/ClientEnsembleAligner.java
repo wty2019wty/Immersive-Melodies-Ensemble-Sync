@@ -5,15 +5,20 @@ import immersive_melodies.client.MelodyProgressManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 
+import java.util.List;
+
 /**
  * 客户端本地合奏对齐：
- * 按曲目把附近正在演奏的玩家分组，并让所有客户端听到的播放进度对齐到组内最早开始者。
+ * 按曲目把附近正在演奏的玩家与生物分组，并让所有客户端听到的播放进度对齐到组内最早开始者。
  *
  * 原版 autoSynchronize 是“最晚开始者优先”的本地覆盖（后加入者会让其他人在本地从头重播），
  * 而且不比较曲目：晚开始者会用自己的曲目连同起始刻一起盖掉早开始者的本地播放。
  * {@code forceDisableAutoSync} 开启（默认）时，本模组在运行时
  * 关闭原版 autoSynchronize（不写回原版配置文件），改由本模组的“同曲目、最早开始者优先、
  * 组内统一时间线”逻辑接管；关闭时本模组不干预，对齐完全交给原版 autoSynchronize。
+ *
+ * 与原版 sync 一致，仅对相机可听距离（{@code maxAudibleDistance}）内的演奏实体写入本地播放进度，
+ * 避免改写根本听不到的实体的 MelodyProgress，也避免为其创建不会释放的进度条目。
  */
 public final class ClientEnsembleAligner {
     private ClientEnsembleAligner() {
@@ -23,38 +28,11 @@ public final class ClientEnsembleAligner {
     private static boolean savedAutoSynchronize;
     private static boolean overridden;
 
-    public static void tick(Minecraft mc) {
-        applyAutoSyncOverride();
-
-        if (!ClientConfig.FORCE_DISABLE_AUTO_SYNC.get()) {
-            // 原版 autoSynchronize 接管对齐，本模组不再覆盖本地进度
-            return;
-        }
-
-        if (mc.level == null || mc.player == null) {
-            return;
-        }
-
-        long gameTime = mc.level.getGameTime();
-        for (ClientStateCache.EntityState entry : ClientStateCache.effectiveStatesIncludingSelf()) {
-            if (!entry.state().playing()) {
-                continue;
-            }
-            Entity entity = entry.entity();
-            if (entity == null) {
-                continue;
-            }
-            // 同曲目合奏组的有效 startTime 已统一为组内最早开始者的起始刻
-            MelodyProgressManager.INSTANCE.getProgress(entity)
-                    .overwrite(entry.state().melody(), entry.state().startTime(), gameTime);
-        }
-    }
-
     /**
-     * 按配置覆盖/恢复原版 autoSynchronize：
-     * 开启时只改运行内存中的字段（首次覆盖前记下原值）；关闭时恢复原值，不写回原版配置文件。
+     * 每个客户端游戏刻调用（在计算本刻实体状态快照之前）。
+     * 按配置覆盖/恢复原版 autoSynchronize；即使不在世界中也要保持内存字段与配置一致。
      */
-    private static void applyAutoSyncOverride() {
+    static void applyAutoSyncOverride() {
         if (ClientConfig.FORCE_DISABLE_AUTO_SYNC.get()) {
             if (!overridden) {
                 savedAutoSynchronize = Config.getInstance().autoSynchronize;
@@ -66,6 +44,43 @@ public final class ClientEnsembleAligner {
         } else if (overridden) {
             Config.getInstance().autoSynchronize = savedAutoSynchronize;
             overridden = false;
+        }
+    }
+
+    /**
+     * 使用本刻已计算好的实体状态快照执行本地对齐，并清理失效的 MelodyProgress 条目。
+     */
+    public static void tick(Minecraft mc, List<ClientStateCache.EntityState> states) {
+        if (mc.level == null || mc.player == null) {
+            return;
+        }
+
+        // 原版清理位于 MelodyProgressManager#sync 中，autoSynchronize 关闭时不会执行，这里主动补做清理
+        ClientStateCache.purgeStaleProgress(mc.level);
+
+        if (!ClientConfig.FORCE_DISABLE_AUTO_SYNC.get()) {
+            // 原版 autoSynchronize 接管对齐，本模组不再覆盖本地进度
+            return;
+        }
+
+        long gameTime = mc.level.getGameTime();
+        Entity camera = mc.getCameraEntity();
+        int maxAudibleDistance = Config.getInstance().maxAudibleDistance;
+        for (ClientStateCache.EntityState entry : states) {
+            if (!entry.state().playing()) {
+                continue;
+            }
+            Entity entity = entry.entity();
+            if (entity == null) {
+                continue;
+            }
+            // 与原版 soundManager.audible(entity) 保持一致，只改写相机可听距离内的实体进度
+            if (camera == null || camera.distanceTo(entity) >= maxAudibleDistance) {
+                continue;
+            }
+            // 同曲目合奏组的有效 startTime 已统一为组内最早开始者的起始刻
+            MelodyProgressManager.INSTANCE.getProgress(entity)
+                    .overwrite(entry.state().melody(), entry.state().startTime(), gameTime);
         }
     }
 }

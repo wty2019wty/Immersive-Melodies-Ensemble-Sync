@@ -27,10 +27,13 @@ public final class MelodyScreenOverlay {
 
     /** 当前滚动偏移（以行计），静态持有以便滚轮事件与渲染共享。 */
     private static int scrollOffset = 0;
+    /** 高精度滚轮/触控板的累计滚动余量，避免小于半格的滚动被取整丢弃。 */
+    private static double scrollRemainder = 0.0D;
 
     /** 界面关闭时重置滚动位置，下次打开回到顶部。 */
     public static void resetScroll() {
         scrollOffset = 0;
+        scrollRemainder = 0.0D;
     }
 
     private record Layout(
@@ -77,7 +80,11 @@ public final class MelodyScreenOverlay {
             return null;
         }
         int x = Math.max(4, paperX - width - 4);
-        int y = Math.max(4, paperY);
+        // 屏幕高度不足以容纳完整面板时隐藏，避免跟随按钮落到屏幕外无法点击
+        if (screen.height - 8 < PANEL_HEIGHT) {
+            return null;
+        }
+        int y = Math.max(4, Math.min(paperY, screen.height - PANEL_HEIGHT - 4));
 
         List<ClientStateCache.Entry> all = ClientStateCache.snapshot();
         int total = all.size();
@@ -107,12 +114,24 @@ public final class MelodyScreenOverlay {
     public static boolean mouseScrolled(Screen screen, double scrollDelta) {
         Layout layout = layout(screen);
         if (layout == null || layout.total() <= layout.rowsPerPage()) {
+            scrollRemainder = 0.0D;
             return false;
         }
-        // 一个滚轮刻度约移动一行
-        int next = layout.scrollOffset() - (int) Math.round(scrollDelta);
-        next = Math.max(0, Math.min(layout.maxScroll(), next));
+        // 一个滚轮刻度约移动一行；小数滚动量先累计，累计满一整行再移动
+        scrollRemainder += scrollDelta;
+        int step = (int) scrollRemainder;
+        if (step == 0) {
+            return false;
+        }
+        int rawNext = layout.scrollOffset() - step;
+        int next = Math.max(0, Math.min(layout.maxScroll(), rawNext));
+        if (next == rawNext) {
+            scrollRemainder -= step;
+        } else {
+            scrollRemainder = 0.0D;
+        }
         if (next == layout.scrollOffset()) {
+            scrollRemainder = 0.0D;
             return false;
         }
         scrollOffset = next;

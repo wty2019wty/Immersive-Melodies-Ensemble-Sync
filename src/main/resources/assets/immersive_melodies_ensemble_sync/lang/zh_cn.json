@@ -13,7 +13,9 @@
   "message.immersive_melodies_ensemble_sync.follow.success": "已跟随 %s：%s",
   "message.immersive_melodies_ensemble_sync.follow.no_instrument": "你手里没有拿着 Immersive Melodies 的乐器。",
   "message.immersive_melodies_ensemble_sync.follow.no_target": "附近没有可跟随的演奏者。",
-  "message.immersive_melodies_ensemble_sync.follow.lost": "已停止跟随（目标离开或更换了曲目）。",
+  "message.immersive_melodies_ensemble_sync.follow.lost": "已停止跟随（目标离开、超出范围或更换了曲目）。",
+  "message.immersive_melodies_ensemble_sync.follow.lost_no_instrument": "已停止跟随：你手中已经没有乐器了。",
+  "message.immersive_melodies_ensemble_sync.follow.timeout": "已停止跟随：等待服务端切换曲目超时。",
 
   "chat.immersive_melodies_ensemble_sync.prefix": "[合奏] ",
   "chat.immersive_melodies_ensemble_sync.started": "合奏开始：%s（%s）",
@@ -29,7 +31,7 @@
   "immersive_melodies_ensemble_sync.configuration.syncRange": "同步范围（方块）",
   "immersive_melodies_ensemble_sync.configuration.syncRange.tooltip": "可以查看和跟随的玩家/生物最大距离（方块）。",
   "immersive_melodies_ensemble_sync.configuration.syncTracks": "跟随时同步音轨",
-  "immersive_melodies_ensemble_sync.configuration.syncTracks.tooltip": "跟随其他玩家或生物时，是否同时同步对方启用的音轨。",
+  "immersive_melodies_ensemble_sync.configuration.syncTracks.tooltip": "跟随其他玩家或生物时，是否同时同步对方启用的音轨（会修改并保存你在此曲目上的音轨设置，停止跟随后不会自动恢复）。",
   "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync": "强制关闭原版自动同步",
   "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync.tooltip": "是否强制关闭原版 autoSynchronize（最晚开始者优先），改用本模组的同曲目最早开始者优先对齐。关闭后本模组不再干预，沿用原版 autoSynchronize 配置及其行为。"
 }
