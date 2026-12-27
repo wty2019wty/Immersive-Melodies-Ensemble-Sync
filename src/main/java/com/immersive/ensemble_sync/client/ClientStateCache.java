@@ -179,7 +179,10 @@ public final class ClientStateCache {
         if (effectiveMelody == null || effectiveMelody.getPath().isEmpty()) {
             return state;
         }
-        long effectiveStart = readProgressStartTime(progress, state.startTime());
+        Long effectiveStart = readProgressStartTime(progress);
+        if (effectiveStart == null) {
+            return state;
+        }
         if (effectiveMelody.equals(state.melody()) && effectiveStart == state.startTime()) {
             return state;
         }
@@ -198,15 +201,15 @@ public final class ClientStateCache {
         );
     }
 
-    private static long readProgressStartTime(MelodyProgress progress, long fallback) {
+    private static Long readProgressStartTime(MelodyProgress progress) {
         if (PROGRESS_GET_START_TIME == null) {
-            return fallback;
+            return null;
         }
         try {
             Object value = PROGRESS_GET_START_TIME.invoke(progress);
-            return value instanceof Long startTime ? startTime : fallback;
+            return value instanceof Long startTime ? startTime : null;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return fallback;
+            return null;
         }
     }
 
