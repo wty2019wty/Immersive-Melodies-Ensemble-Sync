@@ -24,8 +24,9 @@ import java.util.Map;
 
 /**
  * 纯客户端状态扫描与展示辅助：
- * 直接读取客户端已加载的玩家与生物实体手持物品组件，并按曲目对演奏中的实体进行合奏分组，
- * 把同曲目合奏组的有效起始刻统一为组内最早开始者的起始刻（与实际本地对齐逻辑一致）。
+ * 直接读取客户端已加载的玩家与生物实体手持物品组件，并按曲目对演奏中的实体进行合奏分组。
+ * 开启 {@code forceDisableAutoSync} 时，把同曲目合奏组的有效起始刻统一为组内最早开始者的
+ * 起始刻（与实际本地对齐逻辑一致）；关闭时本模组不干预对齐，保留各实体自身的 START_TIME。
  *
  * 每次调用都逐实体扫描当前客户端已加载的实体，不做节流缓存，保证各消费方拿到实时状态。
  */
@@ -113,12 +114,15 @@ public final class ClientStateCache {
             alignments.put(entry.getKey(), new GroupAlignment(leaderStart, entry.getValue().size()));
         }
 
+        boolean alignToEarliest = ClientConfig.FORCE_DISABLE_AUTO_SYNC.get();
         List<EntityState> result = new ArrayList<>(rawStates.size());
         for (EntityState raw : rawStates) {
             PlayerMusicState state = raw.state();
             if (state.playing()) {
                 GroupAlignment alignment = alignments.get(state.melody());
                 if (alignment != null) {
+                    // 关闭强制关闭原版 autoSynchronize 时不再套用本模组的最早开始对齐，避免界面显示与实际播放不符
+                    long startTime = alignToEarliest ? alignment.leaderStart() : state.startTime();
                     state = new PlayerMusicState(
                             state.entityId(),
                             state.name(),
@@ -128,7 +132,7 @@ public final class ClientStateCache {
                             state.playing(),
                             state.paused(),
                             state.hasStartTime(),
-                            alignment.leaderStart(),
+                            startTime,
                             alignment.count() >= 2,
                             alignment.count()
                     );
