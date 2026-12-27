@@ -1,5 +1,6 @@
 package com.immersive.ensemble_sync.client.mixin;
 
+import net.minecraft.client.gui.components.AbstractSelectionList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
@@ -12,14 +13,12 @@ import org.spongepowered.asm.mixin.Shadow;
 @Mixin(targets = "immersive_melodies.client.gui.MelodyUploadScreen$LocalFileList", remap = false)
 public abstract class MelodyUploadListMixin {
     @Shadow protected abstract int getScrollbarPosition();
-    @Shadow public abstract int getX();
-    @Shadow public abstract int getY();
-    @Shadow public abstract int getBottom();
 
     public boolean isMouseOver(double mouseX, double mouseY) {
-        return mouseY >= getY()
-                && mouseY <= getBottom()
-                && mouseX >= getX()
+        AbstractSelectionList<?> list = (AbstractSelectionList<?>) (Object) this;
+        return mouseY >= list.getY()
+                && mouseY <= list.getBottom()
+                && mouseX >= list.getX()
                 && mouseX <= getScrollbarPosition() + 6;
     }
 }
