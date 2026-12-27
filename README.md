@@ -28,7 +28,7 @@ Immersive Melodies 的 **NeoForge 1.21.1 纯客户端附属模组**：在原版�
 ## 说明与限制
 
 - 对齐只作用于**本地播放进度**，不会修改服务端已有的 `START_TIME`。
-- 关闭 `forceDisableAutoSync` 后，侧栏不再套用最早开始对齐，已播放时间按各实体自身的 `START_TIME` 计算。
+- 关闭 `forceDisableAutoSync` 后，本模组不再套用最早开始对齐，侧栏改为读取原版 `MelodyProgressManager` 中实际同步后的曲目与起始刻，显示结果与原版 `autoSynchronize` 的本地播放一致。
 - 合奏组只统计同维度、`syncRange` 内、正在演奏且曲目相同的可见玩家与生物。
 - 未安装本模组的客户端仍使用原版同步逻辑，建议合奏成员都安装。
 - 目标暂停位置只能近似镜像；只能操作自己手中的乐器。
