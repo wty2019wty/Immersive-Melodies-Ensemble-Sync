@@ -27,5 +27,6 @@
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml": "Client Settings",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml.title": "Client Settings",
   "immersive_melodies_ensemble_sync.configuration.syncRange": "Sync Range (blocks)",
-  "immersive_melodies_ensemble_sync.configuration.syncTracks": "Sync Tracks When Following"
+  "immersive_melodies_ensemble_sync.configuration.syncTracks": "Sync Tracks When Following",
+  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync": "Force Disable Vanilla Auto Sync"
 }

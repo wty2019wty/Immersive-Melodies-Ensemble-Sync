@@ -27,5 +27,6 @@
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml": "客户端设置",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml.title": "客户端设置",
   "immersive_melodies_ensemble_sync.configuration.syncRange": "同步范围（方块）",
-  "immersive_melodies_ensemble_sync.configuration.syncTracks": "跟随时同步音轨"
+  "immersive_melodies_ensemble_sync.configuration.syncTracks": "跟随时同步音轨",
+  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync": "强制关闭原版自动同步"
 }
