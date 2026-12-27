@@ -6,7 +6,7 @@
 
   "screen.immersive_melodies_ensemble_sync.title": "Ensemble Sync",
   "screen.immersive_melodies_ensemble_sync.follow_nearest": "Follow Nearest Performer",
-  "screen.immersive_melodies_ensemble_sync.empty": "No nearby player has selected a melody.",
+  "screen.immersive_melodies_ensemble_sync.empty": "No nearby player or mob has selected a melody.",
   "screen.immersive_melodies_ensemble_sync.count": "%s nearby players/mobs (scroll)",
   "screen.immersive_melodies_ensemble_sync.click_to_follow": "Click to follow",
 
@@ -18,8 +18,8 @@
   "chat.immersive_melodies_ensemble_sync.prefix": "[Ensemble] ",
   "chat.immersive_melodies_ensemble_sync.started": "Ensemble started: %s (%s)",
   "chat.immersive_melodies_ensemble_sync.ended": "Ensemble ended: %s",
-  "chat.immersive_melodies_ensemble_sync.joined": "%s joined the ensemble: %s (%s players)",
-  "chat.immersive_melodies_ensemble_sync.left": "%s left the ensemble: %s (%s players)",
+  "chat.immersive_melodies_ensemble_sync.joined": "%s joined the ensemble: %s (%s members)",
+  "chat.immersive_melodies_ensemble_sync.left": "%s left the ensemble: %s (%s members)",
   "chat.immersive_melodies_ensemble_sync.you": "You",
   "chat.immersive_melodies_ensemble_sync.separator": ", ",
 
@@ -27,6 +27,9 @@
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml": "Client Settings",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml.title": "Client Settings",
   "immersive_melodies_ensemble_sync.configuration.syncRange": "Sync Range (blocks)",
+  "immersive_melodies_ensemble_sync.configuration.syncRange.tooltip": "Maximum distance (in blocks) for viewing and following nearby players and mobs.",
   "immersive_melodies_ensemble_sync.configuration.syncTracks": "Sync Tracks When Following",
-  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync": "Force Disable Vanilla Auto Sync"
+  "immersive_melodies_ensemble_sync.configuration.syncTracks.tooltip": "Whether to sync the target's enabled tracks when following another player or mob.",
+  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync": "Force Disable Vanilla Auto Sync",
+  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync.tooltip": "Whether to force-disable vanilla autoSynchronize (latest starter wins) and use this mod's same-melody earliest-starter alignment. When disabled, this mod stops interfering and vanilla autoSynchronize applies."
 }
