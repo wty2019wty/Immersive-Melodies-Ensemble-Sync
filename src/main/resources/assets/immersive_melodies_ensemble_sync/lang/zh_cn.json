@@ -6,7 +6,7 @@
 
   "screen.immersive_melodies_ensemble_sync.title": "合奏同步",
   "screen.immersive_melodies_ensemble_sync.follow_nearest": "跟随最近演奏者",
-  "screen.immersive_melodies_ensemble_sync.empty": "附近没有玩家选择曲目。",
+  "screen.immersive_melodies_ensemble_sync.empty": "附近没有玩家或生物选择曲目。",
   "screen.immersive_melodies_ensemble_sync.count": "共 %s 位玩家/生物（滚轮滚动）",
   "screen.immersive_melodies_ensemble_sync.click_to_follow": "点击跟随",
 
@@ -18,8 +18,8 @@
   "chat.immersive_melodies_ensemble_sync.prefix": "[合奏] ",
   "chat.immersive_melodies_ensemble_sync.started": "合奏开始：%s（%s）",
   "chat.immersive_melodies_ensemble_sync.ended": "合奏结束：%s",
-  "chat.immersive_melodies_ensemble_sync.joined": "%s 加入了合奏：%s（%s 人）",
-  "chat.immersive_melodies_ensemble_sync.left": "%s 退出了合奏：%s（%s 人）",
+  "chat.immersive_melodies_ensemble_sync.joined": "%s 加入了合奏：%s（%s 位成员）",
+  "chat.immersive_melodies_ensemble_sync.left": "%s 退出了合奏：%s（%s 位成员）",
   "chat.immersive_melodies_ensemble_sync.you": "你",
   "chat.immersive_melodies_ensemble_sync.separator": "、",
 
@@ -27,6 +27,9 @@
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml": "客户端设置",
   "immersive_melodies_ensemble_sync.configuration.section.immersive_melodies_ensemble_sync.client.toml.title": "客户端设置",
   "immersive_melodies_ensemble_sync.configuration.syncRange": "同步范围（方块）",
+  "immersive_melodies_ensemble_sync.configuration.syncRange.tooltip": "可以查看和跟随的玩家/生物最大距离（方块）。",
   "immersive_melodies_ensemble_sync.configuration.syncTracks": "跟随时同步音轨",
-  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync": "强制关闭原版自动同步"
+  "immersive_melodies_ensemble_sync.configuration.syncTracks.tooltip": "跟随其他玩家或生物时，是否同时同步对方启用的音轨。",
+  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync": "强制关闭原版自动同步",
+  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync.tooltip": "是否强制关闭原版 autoSynchronize（最晚开始者优先），改用本模组的同曲目最早开始者优先对齐。关闭后本模组不再干预，沿用原版 autoSynchronize 配置及其行为。"
 }

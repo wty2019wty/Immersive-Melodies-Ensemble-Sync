@@ -9,16 +9,17 @@ public final class ClientConfig {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
     public static final ModConfigSpec.IntValue SYNC_RANGE = BUILDER
-            .comment("可以查看和跟随的玩家/生物最大距离（方块）。")
+            .comment("Maximum distance (in blocks) for viewing and following nearby players and mobs.")
             .defineInRange("syncRange", 48, 8, 256);
 
     public static final ModConfigSpec.BooleanValue SYNC_TRACKS = BUILDER
-            .comment("跟随其他玩家时是否同时同步对方启用的音轨。")
+            .comment("Whether to sync the target's enabled tracks when following another player or mob.")
             .define("syncTracks", true);
 
     public static final ModConfigSpec.BooleanValue FORCE_DISABLE_AUTO_SYNC = BUILDER
-            .comment("是否强制关闭原版 autoSynchronize（最晚开始者优先），改用本模组的同曲目最早开始者优先对齐。"
-                    + "关闭后本模组不再干预，沿用原版 autoSynchronize 配置及其行为。")
+            .comment("Whether to force-disable vanilla autoSynchronize (latest starter wins) and use this mod's "
+                    + "same-melody earliest-starter alignment. When disabled, this mod stops interfering and "
+                    + "vanilla autoSynchronize applies.")
             .define("forceDisableAutoSync", true);
 
     public static final ModConfigSpec SPEC = BUILDER.build();

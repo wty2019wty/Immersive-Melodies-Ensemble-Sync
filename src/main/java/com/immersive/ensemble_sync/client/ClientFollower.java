@@ -88,7 +88,8 @@ public final class ClientFollower {
         pendingTargetPlayingTicks = 0;
 
         ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.follow.success", false,
-                target.name(), ClientStateCache.melodyDisplayName(melody));
+                target.name(),
+                ClientStateCache.melodyComponent(melody, ClientStateCache.melodyDisplayName(melody)));
         return true;
     }
 
