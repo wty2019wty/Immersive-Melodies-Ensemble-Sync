@@ -1,5 +1,8 @@
 package com.immersive.ensemble_sync.client;
 
+import immersive_melodies.Config;
+import immersive_melodies.client.MelodyProgress;
+import immersive_melodies.client.MelodyProgressManager;
 import immersive_melodies.item.InstrumentItem;
 import immersive_melodies.resources.ClientMelodyManager;
 import immersive_melodies.resources.MelodyDescriptor;
@@ -15,6 +18,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,13 +30,26 @@ import java.util.Map;
  * 纯客户端状态扫描与展示辅助：
  * 直接读取客户端已加载的玩家与生物实体手持物品组件，并按曲目对演奏中的实体进行合奏分组。
  * 开启 {@code forceDisableAutoSync} 时，把同曲目合奏组的有效起始刻统一为组内最早开始者的
- * 起始刻（与实际本地对齐逻辑一致）；关闭时本模组不干预对齐，保留各实体自身的 START_TIME。
+ * 起始刻（与实际本地对齐逻辑一致）；关闭时本模组不干预对齐，改为读取原版同步后的实际
+ * 本地播放状态，使界面显示与原版 autoSynchronize 的行为一致。
  *
  * 每次调用都逐实体扫描当前客户端已加载的实体，不做节流缓存，保证各消费方拿到实时状态。
  */
 public final class ClientStateCache {
+    /** 原版 MelodyProgress#getStartTime 为包级可见，通过反射读取同步后的有效起始刻。 */
+    private static final Method PROGRESS_GET_START_TIME = findProgressGetStartTime();
 
     private ClientStateCache() {
+    }
+
+    private static Method findProgressGetStartTime() {
+        try {
+            Method method = MelodyProgress.class.getDeclaredMethod("getStartTime");
+            method.setAccessible(true);
+            return method;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
     }
 
     /**
@@ -77,9 +94,10 @@ public final class ClientStateCache {
     private static List<EntityState> effectiveStatesIncludingSelf(ClientLevel level, LocalPlayer self) {
         double range = ClientConfig.SYNC_RANGE.get();
         double rangeSq = range * range;
+        boolean alignToEarliest = ClientConfig.FORCE_DISABLE_AUTO_SYNC.get();
+        Minecraft mc = Minecraft.getInstance();
 
-        List<EntityState> rawStates = new ArrayList<>();
-        Map<ResourceLocation, List<EntityState>> playingGroups = new HashMap<>();
+        List<EntityState> states = new ArrayList<>();
         // 与原版 sync 一致：玩家与手持乐器的生物都参与合奏（entitiesForRendering 覆盖客户端追踪的全部实体）
         for (Entity entity : level.entitiesForRendering()) {
             if (!(entity instanceof LivingEntity living)) {
@@ -92,10 +110,17 @@ public final class ClientStateCache {
             if (state == null) {
                 continue;
             }
-            EntityState entityState = new EntityState(state, living);
-            rawStates.add(entityState);
-            if (state.playing()) {
-                playingGroups.computeIfAbsent(state.melody(), key -> new ArrayList<>()).add(entityState);
+            // 关闭强制关闭原版 autoSynchronize 时，按原版同步后的本地进度展示，避免界面与实际听到的播放不符
+            if (!alignToEarliest && state.playing()) {
+                state = applyActualProgress(mc, living, state);
+            }
+            states.add(new EntityState(state, living));
+        }
+
+        Map<ResourceLocation, List<EntityState>> playingGroups = new HashMap<>();
+        for (EntityState entry : states) {
+            if (entry.state().playing()) {
+                playingGroups.computeIfAbsent(entry.state().melody(), key -> new ArrayList<>()).add(entry);
             }
         }
 
@@ -114,15 +139,12 @@ public final class ClientStateCache {
             alignments.put(entry.getKey(), new GroupAlignment(leaderStart, entry.getValue().size()));
         }
 
-        boolean alignToEarliest = ClientConfig.FORCE_DISABLE_AUTO_SYNC.get();
-        List<EntityState> result = new ArrayList<>(rawStates.size());
-        for (EntityState raw : rawStates) {
-            PlayerMusicState state = raw.state();
+        List<EntityState> result = new ArrayList<>(states.size());
+        for (EntityState entry : states) {
+            PlayerMusicState state = entry.state();
             if (state.playing()) {
                 GroupAlignment alignment = alignments.get(state.melody());
                 if (alignment != null) {
-                    // 关闭强制关闭原版 autoSynchronize 时不再套用本模组的最早开始对齐，避免界面显示与实际播放不符
-                    long startTime = alignToEarliest ? alignment.leaderStart() : state.startTime();
                     state = new PlayerMusicState(
                             state.entityId(),
                             state.name(),
@@ -132,15 +154,60 @@ public final class ClientStateCache {
                             state.playing(),
                             state.paused(),
                             state.hasStartTime(),
-                            startTime,
+                            alignToEarliest ? alignment.leaderStart() : state.startTime(),
                             alignment.count() >= 2,
                             alignment.count()
                     );
                 }
             }
-            result.add(new EntityState(state, raw.entity()));
+            result.add(new EntityState(state, entry.entity()));
         }
         return result;
+    }
+
+    /**
+     * 读取原版 MelodyProgressManager 中该实体当前实际生效的曲目与起始刻。
+     * 原版 autoSynchronize 会用附近更晚开始者的曲目和起始刻覆盖本地进度，这里镜像同样的结果。
+     */
+    private static PlayerMusicState applyActualProgress(Minecraft mc, Entity entity, PlayerMusicState state) {
+        Entity camera = mc.getCameraEntity();
+        if (camera == null || camera.distanceTo(entity) >= Config.getInstance().maxAudibleDistance) {
+            return state;
+        }
+        MelodyProgress progress = MelodyProgressManager.INSTANCE.getProgress(entity);
+        ResourceLocation effectiveMelody = progress.getCurrentlyPlaying();
+        if (effectiveMelody == null || effectiveMelody.getPath().isEmpty()) {
+            return state;
+        }
+        long effectiveStart = readProgressStartTime(progress, state.startTime());
+        if (effectiveMelody.equals(state.melody()) && effectiveStart == state.startTime()) {
+            return state;
+        }
+        return new PlayerMusicState(
+                state.entityId(),
+                state.name(),
+                state.instrument(),
+                effectiveMelody,
+                melodyDisplayName(effectiveMelody),
+                state.playing(),
+                state.paused(),
+                state.hasStartTime(),
+                effectiveStart,
+                state.inEnsemble(),
+                state.ensembleSize()
+        );
+    }
+
+    private static long readProgressStartTime(MelodyProgress progress, long fallback) {
+        if (PROGRESS_GET_START_TIME == null) {
+            return fallback;
+        }
+        try {
+            Object value = PROGRESS_GET_START_TIME.invoke(progress);
+            return value instanceof Long startTime ? startTime : fallback;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return fallback;
+        }
     }
 
     /**
