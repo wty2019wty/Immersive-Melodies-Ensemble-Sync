@@ -27,20 +27,9 @@ import java.util.Map;
  * 直接读取客户端已加载的玩家与生物实体手持物品组件，并按曲目对演奏中的实体进行合奏分组，
  * 把同曲目合奏组的有效起始刻统一为组内最早开始者的起始刻（与实际本地对齐逻辑一致）。
  *
- * 全量扫描带 {@link #SCAN_INTERVAL_TICKS} 刻的节流缓存：对齐器、聊天通知与侧栏共用同一份
- * 快照，既避免每刻重复扫描，也让各消费方看到一致、稳定的状态（其他玩家的物品组件存在
- * 网络同步延迟，逐刻扫描容易读到中间状态）。
+ * 每次调用都逐实体扫描当前客户端已加载的实体，不做节流缓存，保证各消费方拿到实时状态。
  */
 public final class ClientStateCache {
-    /**
-     * 全量状态扫描的最小间隔（刻）。物品组件同步有延迟且扫描成本较高，
-     * 节流后状态最多滞后 0.25 秒，对展示与通知足够及时。
-     */
-    private static final int SCAN_INTERVAL_TICKS = 5;
-
-    private static List<EntityState> cachedStates = List.of();
-    private static Object cachedLevel;
-    private static long cachedGameTime;
 
     private ClientStateCache() {
     }
@@ -73,8 +62,6 @@ public final class ClientStateCache {
     /**
      * 返回范围内所有玩家与生物（包含自己）的有效演奏状态，用于 UI 展示和本地合奏对齐。
      * 同曲目且正在演奏的实体视为一个合奏组，取组内最早 START_TIME（并列取最小实体 ID）作为对齐起始刻。
-     *
-     * 结果按 {@link #SCAN_INTERVAL_TICKS} 节流缓存；维度切换时自动失效。
      */
     public static List<EntityState> effectiveStatesIncludingSelf() {
         Minecraft mc = Minecraft.getInstance();
@@ -83,15 +70,7 @@ public final class ClientStateCache {
         if (level == null || self == null) {
             return List.of();
         }
-        long gameTime = level.getGameTime();
-        if (level == cachedLevel && gameTime - cachedGameTime < SCAN_INTERVAL_TICKS) {
-            return cachedStates;
-        }
-        List<EntityState> states = effectiveStatesIncludingSelf(level, self);
-        cachedStates = states;
-        cachedLevel = level;
-        cachedGameTime = gameTime;
-        return states;
+        return effectiveStatesIncludingSelf(level, self);
     }
 
     private static List<EntityState> effectiveStatesIncludingSelf(ClientLevel level, LocalPlayer self) {
