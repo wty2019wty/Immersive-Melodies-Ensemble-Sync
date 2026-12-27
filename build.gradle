@@ -116,8 +116,9 @@ configurations {
 }
 
 dependencies {
-    // Immersive Melodies 1.21.1 NeoForge 0.8.6（用于编译以及开发环境运行依赖）
-    implementation files("libs/immersive_melodies-neoforge-0.8.6+1.21.1.jar")
+    // Immersive Melodies 1.21.1 NeoForge 0.8.6（仅编译与本地开发运行使用，不进产物也不进入发布 POM）
+    compileOnly files("libs/immersive_melodies-neoforge-0.8.6+1.21.1.jar")
+    localRuntime files("libs/immersive_melodies-neoforge-0.8.6+1.21.1.jar")
 
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime

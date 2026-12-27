@@ -40,7 +40,7 @@ public final class ClientEnsembleNotifier {
     private ClientEnsembleNotifier() {
     }
 
-    public static void tick(Minecraft mc) {
+    public static void tick(Minecraft mc, List<ClientStateCache.EntityState> states) {
         if (mc.level == null || mc.player == null) {
             reset();
             return;
@@ -55,7 +55,6 @@ public final class ClientEnsembleNotifier {
         }
 
         LocalPlayer self = mc.player;
-        List<ClientStateCache.EntityState> states = ClientStateCache.effectiveStatesIncludingSelf();
         Map<ResourceLocation, Set<Integer>> currentGroups = new HashMap<>();
         Map<Integer, String> currentNames = new HashMap<>();
         Map<ResourceLocation, String> currentMelodyNames = new HashMap<>();

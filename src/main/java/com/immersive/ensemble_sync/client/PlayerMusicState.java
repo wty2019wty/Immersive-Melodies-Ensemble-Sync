@@ -12,8 +12,8 @@ import net.minecraft.resources.ResourceLocation;
  * @param melody       曲目资源 ID
  * @param melodyName   曲目显示名（翻译回退用）
  * @param playing      是否正在演奏
- * @param paused       是否处于暂停状态
- * @param hasStartTime 是否存在起始游戏刻
+ * @param paused       是否未处于播放状态（原版 isPaused 语义，包含“仅选曲未播放”）
+ * @param hasStartTime 是否存在 START_TIME（用于区分“曾播放后暂停”与“仅选曲”）
  * @param startTime    有效起始游戏刻（演奏中时为合奏组对齐后的起始刻）
  * @param inEnsemble   是否正在与其他实体合奏（同曲目演奏实体数 >= 2）
  * @param ensembleSize 同曲目合奏实体数（包含自己）

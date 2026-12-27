@@ -5,6 +5,7 @@ import immersive_melodies.client.MelodyProgress;
 import immersive_melodies.client.MelodyProgressManager;
 import immersive_melodies.item.InstrumentItem;
 import immersive_melodies.resources.ClientMelodyManager;
+import immersive_melodies.resources.Melody;
 import immersive_melodies.resources.MelodyDescriptor;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -18,6 +19,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -33,11 +35,15 @@ import java.util.Map;
  * 起始刻（与实际本地对齐逻辑一致）；关闭时本模组不干预对齐，改为读取原版同步后的实际
  * 本地播放状态，使界面显示与原版 autoSynchronize 的行为一致。
  *
- * 每次调用都逐实体扫描当前客户端已加载的实体，不做节流缓存，保证各消费方拿到实时状态。
+ * 逐实体扫描当前客户端已加载的实体；每刻的合奏对齐与通知共享同一次 {@link #effectiveStatesIncludingSelf()} 结果。
  */
 public final class ClientStateCache {
     /** 原版 MelodyProgress#getStartTime 为包级可见，通过反射读取同步后的有效起始刻。 */
     private static final Method PROGRESS_GET_START_TIME = findProgressGetStartTime();
+    /** 原版 MelodyProgressManager#progress，用于在 autoSynchronize 被关闭时补做已移除实体的清理。 */
+    private static final Field PROGRESS_MAP = findProgressMap();
+    /** 原版 ClientMelodyManager#melodies，仅用于无副作用地读取已加载曲目的音轨数量。 */
+    private static final Field CLIENT_MELODIES = findClientMelodies();
 
     private ClientStateCache() {
     }
@@ -52,8 +58,70 @@ public final class ClientStateCache {
         }
     }
 
+    private static Field findProgressMap() {
+        try {
+            Field field = MelodyProgressManager.class.getDeclaredField("progress");
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static Field findClientMelodies() {
+        try {
+            Field field = ClientMelodyManager.class.getDeclaredField("melodies");
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
     /**
-     * 扫描附近玩家（不含自己）并返回按距离排序的列表。
+     * 返回客户端已加载曲目的音轨数量，曲目尚未加载或反射失败时返回 -1。
+     * 直接读取已加载映射，不调用 {@code ClientMelodyManager.getMelody}，避免额外发送 MelodyRequest 网络包。
+     */
+    public static int loadedMelodyTrackCount(ResourceLocation melody) {
+        if (CLIENT_MELODIES == null) {
+            return -1;
+        }
+        try {
+            Object raw = CLIENT_MELODIES.get(null);
+            if (raw instanceof Map<?, ?> map) {
+                Object loaded = map.get(melody);
+                if (loaded instanceof Melody loadedMelody && loadedMelody.getTracks() != null) {
+                    return loadedMelody.getTracks().size();
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // 忽略反射异常，调用方自行回退
+        }
+        return -1;
+    }
+
+    /**
+     * 清理 MelodyProgressManager 中已移除或不属于当前客户端世界的进度条目。
+     * 原版清理逻辑写在 {@code MelodyProgressManager#sync} 中，而该方法在 autoSynchronize 关闭时会直接返回，
+     * 导致本模组（以及手动关闭原版同步的玩家）创建的进度条目永远不会被回收。
+     */
+    public static void purgeStaleProgress(ClientLevel level) {
+        if (PROGRESS_MAP == null || level == null) {
+            return;
+        }
+        try {
+            Object raw = PROGRESS_MAP.get(MelodyProgressManager.INSTANCE);
+            if (raw instanceof Map<?, ?> map) {
+                map.keySet().removeIf(key ->
+                        !(key instanceof Entity entity) || entity.isRemoved() || entity.level() != level);
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // 反射失败时保持静默，不影响正常功能
+        }
+    }
+
+    /**
+     * 扫描附近玩家与生物（不含自己）并返回按距离排序的列表。
      */
     public static List<Entry> snapshot() {
         Minecraft mc = Minecraft.getInstance();
@@ -106,13 +174,10 @@ public final class ClientStateCache {
             if (self.distanceToSqr(living) > rangeSq) {
                 continue;
             }
-            PlayerMusicState state = buildLocalState(living);
+            // 关闭强制关闭原版 autoSynchronize 时，按原版同步后的本地进度展示，避免界面与实际听到的播放不符
+            PlayerMusicState state = effectiveStateOf(mc, living, alignToEarliest);
             if (state == null) {
                 continue;
-            }
-            // 关闭强制关闭原版 autoSynchronize 时，按原版同步后的本地进度展示，避免界面与实际听到的播放不符
-            if (!alignToEarliest && state.playing()) {
-                state = applyActualProgress(mc, living, state);
             }
             states.add(new EntityState(state, living));
         }
@@ -124,19 +189,22 @@ public final class ClientStateCache {
             }
         }
 
+        // 对齐基准（最早开始者）只从相机可听距离内的实体中选取，避免被根本听不到的远距离实体带偏本地时间线；
+        // 合奏组的成员数量仍统计 syncRange 内全部可见实体，供侧栏与通知使用。
+        Entity camera = mc.getCameraEntity();
+        int maxAudibleDistance = Config.getInstance().maxAudibleDistance;
         Map<ResourceLocation, GroupAlignment> alignments = new HashMap<>();
         for (Map.Entry<ResourceLocation, List<EntityState>> entry : playingGroups.entrySet()) {
-            long leaderStart = Long.MAX_VALUE;
-            int leaderId = Integer.MAX_VALUE;
+            List<EntityState> audibleMembers = new ArrayList<>();
             for (EntityState member : entry.getValue()) {
-                PlayerMusicState state = member.state();
-                if (state.startTime() < leaderStart
-                        || (state.startTime() == leaderStart && state.entityId() < leaderId)) {
-                    leaderStart = state.startTime();
-                    leaderId = state.entityId();
+                if (camera != null && member.entity() != null
+                        && camera.distanceTo(member.entity()) < maxAudibleDistance) {
+                    audibleMembers.add(member);
                 }
             }
-            alignments.put(entry.getKey(), new GroupAlignment(leaderStart, entry.getValue().size()));
+            alignments.put(entry.getKey(), new GroupAlignment(
+                    audibleMembers.isEmpty() ? Long.MAX_VALUE : earliestStartTime(audibleMembers),
+                    entry.getValue().size()));
         }
 
         List<EntityState> result = new ArrayList<>(states.size());
@@ -145,6 +213,7 @@ public final class ClientStateCache {
             if (state.playing()) {
                 GroupAlignment alignment = alignments.get(state.melody());
                 if (alignment != null) {
+                    boolean useLeader = alignToEarliest && alignment.leaderStart() != Long.MAX_VALUE;
                     state = new PlayerMusicState(
                             state.entityId(),
                             state.name(),
@@ -154,7 +223,7 @@ public final class ClientStateCache {
                             state.playing(),
                             state.paused(),
                             state.hasStartTime(),
-                            alignToEarliest ? alignment.leaderStart() : state.startTime(),
+                            useLeader ? alignment.leaderStart() : state.startTime(),
                             alignment.count() >= 2,
                             alignment.count()
                     );
@@ -163,6 +232,29 @@ public final class ClientStateCache {
             result.add(new EntityState(state, entry.entity()));
         }
         return result;
+    }
+
+    /**
+     * 返回单个实体按当前配置计算后的有效演奏状态（含原版 autoSynchronize 覆盖结果）。
+     * 供跟随逻辑实时检查目标曲目与播放/暂停状态，避免直接读取物品组件与原版覆盖结果不一致。
+     */
+    public static PlayerMusicState effectiveStateOf(LivingEntity entity) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) {
+            return null;
+        }
+        return effectiveStateOf(mc, entity, ClientConfig.FORCE_DISABLE_AUTO_SYNC.get());
+    }
+
+    private static PlayerMusicState effectiveStateOf(Minecraft mc, LivingEntity entity, boolean alignToEarliest) {
+        PlayerMusicState state = buildLocalState(entity);
+        if (state == null) {
+            return null;
+        }
+        if (!alignToEarliest && state.playing()) {
+            state = applyActualProgress(mc, entity, state);
+        }
+        return state;
     }
 
     /**
@@ -246,15 +338,22 @@ public final class ClientStateCache {
     }
 
     /**
-     * 返回实体主手/副手中第一个选曲的乐器，没有则返回 null。
+     * 返回实体主手/副手中正在演奏的已选曲乐器，没有正在演奏的则退回第一件已选曲乐器。
+     * 优先选择正在演奏的乐器，与原版 {@code InstrumentItem#inventoryClientTick} 的取用顺序保持一致。
      */
     public static ItemStack findMelodyInstrument(LivingEntity entity) {
+        ItemStack fallback = null;
         for (ItemStack stack : entity.getHandSlots()) {
-            if (stack.getItem() instanceof InstrumentItem && stack.has(InstrumentItem.MELODY)) {
-                return stack;
+            if (stack.getItem() instanceof InstrumentItem instrument && stack.has(InstrumentItem.MELODY)) {
+                if (instrument.isPlaying(stack) && stack.get(InstrumentItem.START_TIME) != null) {
+                    return stack;
+                }
+                if (fallback == null) {
+                    fallback = stack;
+                }
             }
         }
-        return null;
+        return fallback;
     }
 
     public static String melodyDisplayName(ResourceLocation melody) {
@@ -315,7 +414,8 @@ public final class ClientStateCache {
             }
             return Component.translatable("status.immersive_melodies_ensemble_sync.playing");
         }
-        if (state.paused()) {
+        // 原版 isPaused 对“仅选曲未播放”也返回 true，需用是否存在 START_TIME 区分“已暂停”和“仅选择”
+        if (state.paused() && state.hasStartTime()) {
             return Component.translatable("status.immersive_melodies_ensemble_sync.paused");
         }
         return Component.translatable("status.immersive_melodies_ensemble_sync.selected");
@@ -325,7 +425,7 @@ public final class ClientStateCache {
         if (state.playing()) {
             return state.inEnsemble() ? ChatFormatting.AQUA : ChatFormatting.GREEN;
         }
-        if (state.paused()) {
+        if (state.paused() && state.hasStartTime()) {
             return ChatFormatting.YELLOW;
         }
         return ChatFormatting.GRAY;
@@ -341,6 +441,23 @@ public final class ClientStateCache {
             return "?";
         }
         return Math.round(entry.distance()) + "m";
+    }
+
+    /**
+     * 返回同曲目合奏组中最早的 START_TIME；起始刻相同时取实体 ID 最小者（不影响返回的起始刻值）。
+     */
+    static long earliestStartTime(List<EntityState> members) {
+        long leaderStart = Long.MAX_VALUE;
+        int leaderId = Integer.MAX_VALUE;
+        for (EntityState member : members) {
+            PlayerMusicState state = member.state();
+            if (state.startTime() < leaderStart
+                    || (state.startTime() == leaderStart && state.entityId() < leaderId)) {
+                leaderStart = state.startTime();
+                leaderId = state.entityId();
+            }
+        }
+        return leaderStart;
     }
 
     private record GroupAlignment(long leaderStart, int count) {

@@ -14,7 +14,7 @@ public final class ClientActions {
     }
 
     /**
-     * 跟随指定玩家。返回值表示本地跟随是否已启动。
+     * 跟随指定的玩家或生物。返回值表示本地跟随是否已启动。
      */
     public static boolean follow(int entityId) {
         Minecraft mc = Minecraft.getInstance();
@@ -37,7 +37,7 @@ public final class ClientActions {
     }
 
     /**
-     * 跟随最近的正在演奏者；没有正在演奏者时退而跟随最近的有效玩家。
+     * 跟随最近的正在演奏者；没有正在演奏者时退而跟随最近的有效玩家或生物。
      */
     public static boolean followNearest() {
         Minecraft mc = Minecraft.getInstance();

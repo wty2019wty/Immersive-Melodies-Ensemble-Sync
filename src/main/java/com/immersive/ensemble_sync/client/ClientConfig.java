@@ -13,7 +13,8 @@ public final class ClientConfig {
             .defineInRange("syncRange", 48, 8, 256);
 
     public static final ModConfigSpec.BooleanValue SYNC_TRACKS = BUILDER
-            .comment("Whether to sync the target's enabled tracks when following another player or mob.")
+            .comment("Whether to sync the target's enabled tracks when following another player or mob. "
+                    + "This changes and persists your saved track settings for that melody.")
             .define("syncTracks", true);
 
     public static final ModConfigSpec.BooleanValue FORCE_DISABLE_AUTO_SYNC = BUILDER
