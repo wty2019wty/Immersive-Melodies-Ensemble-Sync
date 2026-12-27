@@ -7,7 +7,7 @@
   "screen.immersive_melodies_ensemble_sync.title": "合奏同步",
   "screen.immersive_melodies_ensemble_sync.follow_nearest": "跟随最近演奏者",
   "screen.immersive_melodies_ensemble_sync.empty": "附近没有玩家选择曲目。",
-  "screen.immersive_melodies_ensemble_sync.count": "共 %s 位玩家（滚轮滚动）",
+  "screen.immersive_melodies_ensemble_sync.count": "共 %s 位玩家/生物（滚轮滚动）",
   "screen.immersive_melodies_ensemble_sync.click_to_follow": "点击跟随",
 
   "message.immersive_melodies_ensemble_sync.follow.success": "已跟随 %s：%s",
