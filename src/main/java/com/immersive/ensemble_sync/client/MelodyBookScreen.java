@@ -124,7 +124,10 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
         catalogSize = ClientMelodyManager.getMelodiesList().size();
         selectSongs();
         installSearch();
-        if (filtering) loadOptions();
+        if (filtering) {
+            loadBaseOptions();
+            loadOptions();
+        }
     }
 
     private void installSearch() {
@@ -165,6 +168,13 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
     }
 
     private void loadOptions() {
+        if (!filtering || known.isEmpty()) loadBaseOptions();
+        loadNearbyOptions();
+        searchOptions();
+        updateRules();
+    }
+
+    private void loadBaseOptions() {
         known.clear();
         for (Tune tune : catalog) known.put(new Rule(Kind.SONG, tune.id().toString()), tune.title());
         for (var item : BuiltInRegistries.ITEM) {
@@ -177,13 +187,14 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
                 known.put(new Rule(Kind.MOB, BuiltInRegistries.ENTITY_TYPE.getKey(type).toString()), type.getDescription().getString());
             }
         }
+    }
+
+    private void loadNearbyOptions() {
         for (var entry : nearby) {
             known.put(new Rule(Kind.PERFORMER, entry.entity().getStringUUID()), entry.state().name());
             known.put(new Rule(Kind.MOB, BuiltInRegistries.ENTITY_TYPE.getKey(entry.entity().getType()).toString()),
                     entry.entity().getType().getDescription().getString());
         }
-        searchOptions();
-        updateRules();
     }
 
     private void searchOptions() {
@@ -443,6 +454,16 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
         return right ? 1 : 0;
     }
 
+    // 仅在指针位于滑块本体（含上下 2px 容差）时响应拖动；轨道区与外扩带归各列行点击，
+    // 避免吞掉行尾文字、星标与增删标记。是否需要滚动由调用方结合 size/count 判定。
+    private boolean overThumb(int column, double mouseY) {
+        int step = scrollbarStep(column), size = scrollbarSize(column), count = book.capacity(step);
+        if (size <= count) return false;
+        int height = count * step, thumb = Math.max(5, height * count / size);
+        int thumbTop = book.rows() + (height - thumb) * scroll[column] / (size - count);
+        return mouseY >= thumbTop - 2 && mouseY <= thumbTop + thumb + 2;
+    }
+
     private int scrollbarStep(int column) {
         if (filtering) return OPTION;
         return column == 1 && showingTracks ? OPTION : column == 1 ? PERSON : SONG;
@@ -495,19 +516,13 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
         if (turnStarted >= 0) return true;
         if (button != 0) return false;
         int scrollbar = scrollbarColumn(mouseX, mouseY);
-        if (scrollbar >= 0) {
+        if (scrollbar >= 0 && overThumb(scrollbar, mouseY)) {
             int step = scrollbarStep(scrollbar), size = scrollbarSize(scrollbar), count = book.capacity(step);
-            if (size > count) {
-                int height = count * step, thumb = Math.max(5, height * count / size);
-                int thumbTop = book.rows() + (height - thumb) * scroll[scrollbar] / (size - count);
-                if (mouseY >= thumbTop - 2 && mouseY <= thumbTop + thumb + 2) {
-                    draggingColumn = scrollbar;
-                    dragGrabOffset = (int) mouseY - thumbTop;
-                    return true;
-                }
-                scroll[scrollbar] = Math.clamp((int) ((mouseY - book.rows() - thumb / 2.0) * (size - count) / Math.max(1, height - thumb)), 0, size - count);
-                return true;
-            }
+            int height = count * step, thumb = Math.max(5, height * count / size);
+            int thumbTop = book.rows() + (height - thumb) * scroll[scrollbar] / (size - count);
+            draggingColumn = scrollbar;
+            dragGrabOffset = (int) mouseY - thumbTop;
+            return true;
         }
         boolean right = mouseX >= book.spine();
         int x = book.start(right), width = book.contentWidth();

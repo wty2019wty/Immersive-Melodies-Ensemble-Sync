@@ -152,9 +152,20 @@ public final class ClientMusicPreferences {
 
         boolean matches(ResourceLocation song, Item instrument, Entity source) {
             return (!excludedMelodies.isEmpty() && song != null && excludedMelodies.contains(song.toString()))
-                    || (!excludedInstruments.isEmpty() && excludedInstruments.contains(BuiltInRegistries.ITEM.getKey(instrument).toString()))
-                    || (!excludedEntityTypes.isEmpty() && excludedEntityTypes.contains(BuiltInRegistries.ENTITY_TYPE.getKey(source.getType()).toString()))
+                    || (!excludedInstruments.isEmpty() && instrument != null
+                            && matches(instrument))
+                    || (!excludedEntityTypes.isEmpty() && matches(source))
                     || (!excludedPerformers.isEmpty() && excludedPerformers.contains(source.getStringUUID()));
+        }
+
+        private boolean matches(Item instrument) {
+            ResourceLocation id = BuiltInRegistries.ITEM.getKey(instrument);
+            return id != null && excludedInstruments.contains(id.toString());
+        }
+
+        private boolean matches(Entity source) {
+            ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(source.getType());
+            return id != null && excludedEntityTypes.contains(id.toString());
         }
     }
 }

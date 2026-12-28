@@ -6,6 +6,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.minecraft.client.gui.screens.Screen;
 
 @EventBusSubscriber(modid = EnsembleSync.MODID, value = Dist.CLIENT)
 public final class ClientScreenEvents {
@@ -13,7 +14,9 @@ public final class ClientScreenEvents {
 
     @SubscribeEvent
     public static void openBook(ScreenEvent.Opening event) {
-        if (event.getNewScreen() != null && event.getNewScreen().getClass() == ImmersiveMelodiesScreen.class) {
+        Screen screen = event.getNewScreen();
+        // 用 instanceof 兼容先以子类替换原屏的其他模组；MelodyBookScreen 本身也是子类，仅排除自身以防重复替换。
+        if (screen instanceof ImmersiveMelodiesScreen && screen.getClass() != MelodyBookScreen.class) {
             event.setNewScreen(new MelodyBookScreen());
         }
     }
