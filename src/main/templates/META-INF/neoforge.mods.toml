@@ -12,6 +12,7 @@ config="ensemble_sync.optional.mixins.json"
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
+logoFile="icon.png"
 authors="${mod_authors}"
 description='''${mod_description}'''
 displayTest="IGNORE_ALL_VERSION"
