@@ -5,6 +5,7 @@ import immersive_melodies.client.MelodyProgress;
 import immersive_melodies.client.MelodyProgressManager;
 import immersive_melodies.item.InstrumentItem;
 import immersive_melodies.resources.ClientMelodyManager;
+import com.mojang.logging.LogUtils;
 import immersive_melodies.resources.Melody;
 import immersive_melodies.resources.MelodyDescriptor;
 import net.minecraft.ChatFormatting;
@@ -44,6 +45,13 @@ public final class ClientStateCache {
     private static final Field PROGRESS_MAP = findProgressMap();
     /** 原版 ClientMelodyManager#melodies，仅用于无副作用地读取已加载曲目的音轨数量。 */
     private static final Field CLIENT_MELODIES = findClientMelodies();
+    /** 同曲目最早开始者的目标起始刻变化时才变化；多组同时变化只记录最近一次切换的刻数。 */
+    private static final int LEADER_CACHE_TICKS = 5;
+    private static final Map<ResourceLocation, Long> LEADER_STARTS = new HashMap<>();
+    private static final Map<ResourceLocation, Integer> LEADER_STABLE_TICKS = new HashMap<>();
+    private static final Map<ResourceLocation, String> MELODY_NAME_CACHE = new HashMap<>();
+    private static boolean reflectionFailureLogged;
+    private static int lastSyncedRange;
 
     private ClientStateCache() {
     }
@@ -53,7 +61,8 @@ public final class ClientStateCache {
             Method method = MelodyProgress.class.getDeclaredMethod("getStartTime");
             method.setAccessible(true);
             return method;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            logReflectionFailureOnce("MelodyProgress#getStartTime", error);
             return null;
         }
     }
@@ -63,7 +72,8 @@ public final class ClientStateCache {
             Field field = MelodyProgressManager.class.getDeclaredField("progress");
             field.setAccessible(true);
             return field;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            logReflectionFailureOnce("MelodyProgressManager#progress", error);
             return null;
         }
     }
@@ -73,8 +83,17 @@ public final class ClientStateCache {
             Field field = ClientMelodyManager.class.getDeclaredField("melodies");
             field.setAccessible(true);
             return field;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            logReflectionFailureOnce("ClientMelodyManager#melodies", error);
             return null;
+        }
+    }
+
+    /** 反射失败只记录第一次，避免刷屏；功能仍按回退路径继续。 */
+    private static synchronized void logReflectionFailureOnce(String member, Throwable error) {
+        if (!reflectionFailureLogged) {
+            reflectionFailureLogged = true;
+            LogUtils.getLogger().warn("Ensemble Sync: reflection to {} failed: {}", member, error.getClass().getSimpleName());
         }
     }
 
@@ -94,8 +113,8 @@ public final class ClientStateCache {
                     return loadedMelody.getTracks().size();
                 }
             }
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            // 忽略反射异常，调用方自行回退
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            logReflectionFailureOnce("ClientMelodyManager#melodies#get", error);
         }
         return -1;
     }
@@ -111,12 +130,32 @@ public final class ClientStateCache {
         }
         try {
             Object raw = PROGRESS_MAP.get(MelodyProgressManager.INSTANCE);
-            if (raw instanceof Map<?, ?> map) {
-                map.keySet().removeIf(key ->
-                        !(key instanceof Entity entity) || entity.isRemoved() || entity.level() != level);
+            if (!(raw instanceof Map<?, ?> map)) {
+                return;
             }
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            // 反射失败时保持静默，不影响正常功能
+            // 上游 0.8.6 的映射键已核对为 Entity 且可修改；先收集确凿失效的键再逐个移除，
+            // 绝不因类型变化误删全部条目。清理条件与上游 sync 一致：实体已移除，或不在当前世界。
+            // 若键不是 Entity 且映射内不存在任何 Entity 键（上游键类型漂移），整体跳过并只记录一次，
+            // 让“无变化”可观察，而不是悄悄失效或误删。
+            List<Object> stale = new ArrayList<>();
+            boolean sawEntityKey = false;
+            for (Object key : map.keySet()) {
+                if (key instanceof Entity entity) {
+                    sawEntityKey = true;
+                    if (entity.isRemoved() || entity.level() != level) {
+                        stale.add(key);
+                    }
+                }
+            }
+            if (!sawEntityKey && !map.isEmpty()) {
+                logReflectionFailureOnce("MelodyProgressManager#progress(key type)", new IllegalStateException("unexpected key type"));
+                return;
+            }
+            for (Object key : stale) {
+                map.remove(key);
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            logReflectionFailureOnce("MelodyProgressManager#progress(remove)", error);
         }
     }
 
@@ -160,7 +199,9 @@ public final class ClientStateCache {
     }
 
     private static List<EntityState> effectiveStatesIncludingSelf(ClientLevel level, LocalPlayer self) {
-        double range = ClientConfig.SYNC_RANGE.get();
+        int rangeValue = ClientConfig.SYNC_RANGE.get();
+        invalidateLeaderCacheForRange(rangeValue);
+        double range = rangeValue;
         double rangeSq = range * range;
         boolean alignToEarliest = ClientConfig.FORCE_DISABLE_AUTO_SYNC.get();
         Minecraft mc = Minecraft.getInstance();
@@ -193,7 +234,11 @@ public final class ClientStateCache {
         // 合奏组的成员数量仍统计 syncRange 内全部可见实体，供侧栏与通知使用。
         Entity camera = mc.getCameraEntity();
         int maxAudibleDistance = Config.getInstance().maxAudibleDistance;
+        // 粘性基准：组内最早开始者跨越可听阈值或相机切换时，保留旧基准直到该组解散，
+        // 避免所有人时间线因边界抖动而跳变；组消失后下次重出现再重新选取。
         Map<ResourceLocation, GroupAlignment> alignments = new HashMap<>();
+        LEADER_STARTS.keySet().retainAll(playingGroups.keySet());
+        LEADER_STABLE_TICKS.keySet().retainAll(playingGroups.keySet());
         for (Map.Entry<ResourceLocation, List<EntityState>> entry : playingGroups.entrySet()) {
             List<EntityState> audibleMembers = new ArrayList<>();
             for (EntityState member : entry.getValue()) {
@@ -202,9 +247,25 @@ public final class ClientStateCache {
                     audibleMembers.add(member);
                 }
             }
-            alignments.put(entry.getKey(), new GroupAlignment(
-                    audibleMembers.isEmpty() ? Long.MAX_VALUE : earliestStartTime(audibleMembers),
-                    entry.getValue().size()));
+            long freshLeader = audibleMembers.isEmpty() ? Long.MAX_VALUE : earliestStartTime(audibleMembers);
+            Long sticky = LEADER_STARTS.get(entry.getKey());
+            long leader = (sticky != null && freshLeader != Long.MAX_VALUE) ? sticky : freshLeader;
+            if (freshLeader != Long.MAX_VALUE && (sticky == null || leader != freshLeader)) {
+                // 新领导者持续出现若干刻后才接管，避免一次边界跨越就换基准
+                int ticks = LEADER_STABLE_TICKS.getOrDefault(entry.getKey(), 0) + 1;
+                if (sticky == null || ticks >= LEADER_CACHE_TICKS) {
+                    leader = freshLeader;
+                    LEADER_STABLE_TICKS.put(entry.getKey(), 0);
+                } else {
+                    LEADER_STABLE_TICKS.put(entry.getKey(), ticks);
+                }
+            } else {
+                LEADER_STABLE_TICKS.put(entry.getKey(), 0);
+            }
+            if (leader != Long.MAX_VALUE) {
+                LEADER_STARTS.put(entry.getKey(), leader);
+            }
+            alignments.put(entry.getKey(), new GroupAlignment(leader, entry.getValue().size()));
         }
 
         List<EntityState> result = new ArrayList<>(states.size());
@@ -237,10 +298,13 @@ public final class ClientStateCache {
     /**
      * 返回单个实体按当前配置计算后的有效演奏状态（含原版 autoSynchronize 覆盖结果）。
      * 供跟随逻辑实时检查目标曲目与播放/暂停状态，避免直接读取物品组件与原版覆盖结果不一致。
+     * 注意：与全量扫描不同，这里不套用合奏组最早开始刻，也不做合奏分组；
+     * 返回的 startTime 是单实体本地有效时刻，调用方禁止把它当作合奏对齐时刻使用。
      */
     public static PlayerMusicState effectiveStateOf(LivingEntity entity) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) {
+        if (mc.level == null || mc.player == null || entity == null || entity.isRemoved()
+                || entity.level() != mc.level) {
             return null;
         }
         return effectiveStateOf(mc, entity, ClientConfig.FORCE_DISABLE_AUTO_SYNC.get());
@@ -257,16 +321,56 @@ public final class ClientStateCache {
         return state;
     }
 
+    /** 读取原进度映射中已有的条目，不新建（getProgress 带 computeIfAbsent 副作用，此处必须避免）。 */
+    private static MelodyProgress existingProgress(Entity entity) {
+        if (PROGRESS_MAP == null) {
+            return null;
+        }
+        try {
+            Object raw = PROGRESS_MAP.get(MelodyProgressManager.INSTANCE);
+            if (raw instanceof Map<?, ?> map) {
+                Object value = map.get(entity);
+                return value instanceof MelodyProgress progress ? progress : null;
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            logReflectionFailureOnce("MelodyProgressManager#progress(get)", error);
+        }
+        return null;
+    }
+
+    /** 当前正在演奏的曲目；已有进度时返回其有效播放曲目，否则回退到物品组件。供音频过滤取数用。 */
+    public static ResourceLocation effectiveMelodyOf(Entity entity) {
+        if (entity == null) {
+            return null;
+        }
+        MelodyProgress progress = existingProgress(entity);
+        if (progress != null) {
+            ResourceLocation melody = progress.getCurrentlyPlaying();
+            if (melody != null && !melody.getPath().isEmpty()) {
+                return melody;
+            }
+        }
+        if (entity instanceof LivingEntity living) {
+            ItemStack stack = findMelodyInstrument(living);
+            return stack == null ? null : stack.get(InstrumentItem.MELODY);
+        }
+        return null;
+    }
+
     /**
      * 读取原版 MelodyProgressManager 中该实体当前实际生效的曲目与起始刻。
      * 原版 autoSynchronize 会用附近更晚开始者的曲目和起始刻覆盖本地进度，这里镜像同样的结果。
+     * 只读已有条目：条目缺失时回退本地状态，不为一个仅查看状态的实体新建进度。
      */
     private static PlayerMusicState applyActualProgress(Minecraft mc, Entity entity, PlayerMusicState state) {
         Entity camera = mc.getCameraEntity();
         if (camera == null || camera.distanceTo(entity) >= Config.getInstance().maxAudibleDistance) {
             return state;
         }
-        MelodyProgress progress = MelodyProgressManager.INSTANCE.getProgress(entity);
+        MelodyProgress progress = existingProgress(entity);
+        if (progress == null) {
+            return state;
+        }
         ResourceLocation effectiveMelody = progress.getCurrentlyPlaying();
         if (effectiveMelody == null || effectiveMelody.getPath().isEmpty()) {
             return state;
@@ -300,7 +404,8 @@ public final class ClientStateCache {
         try {
             Object value = PROGRESS_GET_START_TIME.invoke(progress);
             return value instanceof Long startTime ? startTime : null;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            logReflectionFailureOnce("MelodyProgress#getStartTime(invoke)", error);
             return null;
         }
     }
@@ -356,29 +461,63 @@ public final class ClientStateCache {
         return fallback;
     }
 
+    /** 路径最后一段并只去除末尾的 .midi/.mid 后缀（不做任意位置子串替换）。 */
+    /** 同步范围变化时清理粘性领导缓存，避免按旧范围保留的基准继续生效。 */
+    static void invalidateLeaderCacheForRange(int range) {
+        if (lastSyncedRange == range) {
+            return;
+        }
+        lastSyncedRange = range;
+        LEADER_STARTS.clear();
+        LEADER_STABLE_TICKS.clear();
+    }
+
+    private static String lastPathSegment(ResourceLocation melody) {
+        String path = melody.getPath();
+        int slash = path.lastIndexOf('/');
+        String base = slash >= 0 ? path.substring(slash + 1) : path;
+        if (base.endsWith(".midi")) {
+            base = base.substring(0, base.length() - 5);
+        } else if (base.endsWith(".mid")) {
+            base = base.substring(0, base.length() - 4);
+        }
+        return base;
+    }
+
     public static String melodyDisplayName(ResourceLocation melody) {
-        MelodyDescriptor descriptor = ClientMelodyManager.getMelodiesList().get(melody);
+        String cached = MELODY_NAME_CACHE.get(melody);
+        if (cached != null) {
+            return cached;
+        }
+        Map<ResourceLocation, MelodyDescriptor> list = ClientMelodyManager.getMelodiesList();
+        MelodyDescriptor descriptor = list == null ? null : list.get(melody);
+        String name;
         if (descriptor != null && descriptor.getName() != null && !descriptor.getName().isBlank()) {
-            return descriptor.getName();
-        }
-        String key = melody.getPath().replace(".midi", "").replace(".mid", "");
-        String[] split = key.split("/", 2);
-        String base = split[split.length - 1].replace('_', ' ');
-        StringBuilder out = new StringBuilder(base.length());
-        boolean capitalize = true;
-        for (int i = 0; i < base.length(); i++) {
-            char c = base.charAt(i);
-            if (Character.isWhitespace(c)) {
-                capitalize = true;
-                out.append(c);
-            } else if (capitalize) {
-                out.append(Character.toUpperCase(c));
-                capitalize = false;
-            } else {
-                out.append(c);
+            name = descriptor.getName();
+        } else {
+            String base = lastPathSegment(melody).replace('_', ' ');
+            StringBuilder out = new StringBuilder(base.length());
+            boolean capitalize = true;
+            for (int i = 0; i < base.length(); i++) {
+                char c = base.charAt(i);
+                if (Character.isWhitespace(c)) {
+                    capitalize = true;
+                    out.append(c);
+                } else if (capitalize) {
+                    out.append(Character.toUpperCase(c));
+                    capitalize = false;
+                } else {
+                    out.append(c);
+                }
             }
+            name = out.toString();
+            // 未命中时不缓存推导结果，描述符补齐后自动生效；只有解析成功才缓存
+            return name;
         }
-        return out.toString();
+        if (MELODY_NAME_CACHE.size() < 4096) {
+            MELODY_NAME_CACHE.put(melody, name);
+        }
+        return name;
     }
 
     public static Component melodyName(PlayerMusicState state) {
@@ -386,9 +525,7 @@ public final class ClientStateCache {
     }
 
     public static Component melodyComponent(ResourceLocation melody, String fallback) {
-        String key = melody.getPath().replace(".midi", "").replace(".mid", "");
-        String[] split = key.split("/", 2);
-        String nameKey = split[split.length - 1];
+        String nameKey = lastPathSegment(melody);
         if (fallback == null || fallback.isBlank()) {
             fallback = nameKey;
         }
@@ -398,6 +535,9 @@ public final class ClientStateCache {
 
     public static Component instrumentName(PlayerMusicState state) {
         ResourceLocation id = state.instrument();
+        if (id == null) {
+            return Component.literal("");
+        }
         if (BuiltInRegistries.ITEM.containsKey(id)) {
             Item item = BuiltInRegistries.ITEM.get(id);
             if (item != null) {

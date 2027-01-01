@@ -37,12 +37,21 @@ public final class ClientEnsembleAligner {
             if (!overridden) {
                 savedAutoSynchronize = Config.getInstance().autoSynchronize;
                 overridden = true;
+                // 本模组写入的 false 记为当前基准；期间外部改写该字段即视为新基准，不再用旧值覆盖恢复
+            } else if (Config.getInstance().autoSynchronize != savedAutoSynchronize && !Config.getInstance().autoSynchronize) {
+                // 外部代码在覆盖期间把值改回了非我们写入的值：保留该新基准，直到再次强制关闭时重新记录
+                savedAutoSynchronize = Config.getInstance().autoSynchronize;
+                overridden = false;
+                return;
             }
             if (Config.getInstance().autoSynchronize) {
                 Config.getInstance().autoSynchronize = false;
             }
         } else if (overridden) {
-            Config.getInstance().autoSynchronize = savedAutoSynchronize;
+            // 仅当当前值仍是本模组写入的 false 时才恢复；外部已改的值保留
+            if (!Config.getInstance().autoSynchronize) {
+                Config.getInstance().autoSynchronize = savedAutoSynchronize;
+            }
             overridden = false;
         }
     }
@@ -71,7 +80,7 @@ public final class ClientEnsembleAligner {
                 continue;
             }
             Entity entity = entry.entity();
-            if (entity == null) {
+            if (entity == null || entity.isRemoved() || entity.level() != mc.level) {
                 continue;
             }
             // 与原版 soundManager.audible(entity) 保持一致，只改写相机可听距离内的实体进度
@@ -79,6 +88,8 @@ public final class ClientEnsembleAligner {
                 continue;
             }
             // 同曲目合奏组的有效 startTime 已统一为组内最早开始者的起始刻
+            // overwrite 内部会比对 overridden/overwrittenWorldTime 并在未变化时跳过清理，
+            // 因此每刻调用是幂等的，不会每刻重启声音；仍须保持每刻写入以跟随基准变化。
             MelodyProgressManager.INSTANCE.getProgress(entity)
                     .overwrite(entry.state().melody(), entry.state().startTime(), gameTime);
         }

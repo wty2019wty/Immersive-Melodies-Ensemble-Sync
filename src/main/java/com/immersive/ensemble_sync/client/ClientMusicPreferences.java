@@ -20,6 +20,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * 所有公开静态方法必须在客户端主线程调用（UI 读写与音频过滤的 muted 读取都在主线程）。
+ * save() 同步落盘但目标文件很小；若未来迁到后台线程，必须先把 DATA 换成并发集合并做快照，
+ * 不能直接把 save() 丢到别的线程，否则会与 UI 读写竞态。
+ */
 public final class ClientMusicPreferences {
     public static final CancelableSoundInstance SILENT = () -> {};
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -100,6 +105,10 @@ public final class ClientMusicPreferences {
     private static Data read() {
         if (!Files.isRegularFile(FILE)) return new Data();
         try {
+            // 文件异常大时直接回退为空配置并触发备份改名，避免整载入内存
+            if (Files.size(FILE) > 1_048_576L) {
+                throw new IOException("Music preferences file is too large");
+            }
             Data data = GSON.fromJson(Files.readString(FILE), Data.class);
             if (data == null) throw new IOException("Empty music preferences");
             // 逐字段兜底：Gson 对显式 null 会直接赋值，单字段损坏只丢该字段，不整文件回退
@@ -115,7 +124,7 @@ public final class ClientMusicPreferences {
         } catch (IOException | RuntimeException error) {
             // 解析失败时先把坏文件改名备份，避免后续 save() 覆盖后无法恢复
             backupCorruptFile();
-            LogUtils.getLogger().warn("Could not load {}; original file backed up to .bak", FILE, error);
+            LogUtils.getLogger().warn("Could not load {}; original file backed up to .bak", FILE.getFileName(), error);
             return new Data();
         }
     }
@@ -125,7 +134,7 @@ public final class ClientMusicPreferences {
         try {
             Files.move(FILE, backup, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException backupError) {
-            LogUtils.getLogger().warn("Could not back up {}", FILE, backupError);
+            LogUtils.getLogger().warn("Could not back up {}", FILE.getFileName(), backupError);
         }
     }
 
@@ -141,10 +150,15 @@ public final class ClientMusicPreferences {
                     Files.move(temp, FILE, StandardCopyOption.REPLACE_EXISTING);
                 }
             } finally {
-                Files.deleteIfExists(temp);
+                // 临时文件清理失败只影响残留 .tmp，不应让主保存路径误报为保存失败
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException cleanupError) {
+                    LogUtils.getLogger().warn("Could not clean up temp file {}", temp.getFileName(), cleanupError);
+                }
             }
         } catch (IOException error) {
-            LogUtils.getLogger().warn("Could not save {}", FILE, error);
+            LogUtils.getLogger().warn("Could not save {}", FILE.getFileName(), error);
         }
     }
 

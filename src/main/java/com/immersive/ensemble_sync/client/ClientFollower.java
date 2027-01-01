@@ -9,6 +9,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -29,6 +30,10 @@ import java.util.Set;
  * {@link #STOP_GRACE_TICKS} / {@link #TARGET_STATE_GRACE_TICKS} 刻的宽限，
  * 条件持续成立才生效；位置与身份类硬条件（目标实体消失、超出距离、切换维度、手中没有乐器）仍立即生效。
  */
+/**
+ * 所有公开静态方法必须在客户端主线程调用，并与 {@code ClientGameEvents} 的每刻驱动保持顺序：
+ * 跟随的本地状态先完整建立，网络包再发送，避免“已发包但本地状态未建立”的不一致。
+ */
 public final class ClientFollower {
     private static final int SERVER_UPDATE_TIMEOUT_TICKS = 100;
     private static final int STATE_CHANGE_GRACE_TICKS = 40;
@@ -37,12 +42,18 @@ public final class ClientFollower {
     /** 目标播放状态的镜像宽限刻数：观察值持续该刻数后才镜像，避免多余的暂停/恢复包。 */
     private static final int TARGET_STATE_GRACE_TICKS = 10;
     private static final int MAX_SYNCED_TRACK_INDEX = 16;
+    /** 音轨同步一次最多发出的包数；对端轨道索引异常时只同步到可信上限内，避免阻塞主线程。 */
+    private static final int MAX_TRACK_SYNC_PACKETS = 256;
 
     /** 跟随开始时所在的客户端世界；切换维度/世界后同一实体 ID 可能对应其它实体，需要立即停止跟随。 */
     private static ClientLevel lastLevel;
     private static Integer targetEntityId;
     private static ResourceLocation followedMelody;
     private static boolean wePaused;
+    /** 已发送到服务端的音轨同步仍待对端组件稳定时复核一次，避免启动瞬间的延迟读值。 */
+    private static boolean trackSyncPending;
+    /** 跟随时锁定的自己那件乐器所处的手，后续判断统一只看这一件，双手规则一致。 */
+    private static InteractionHand trackedHand;
     private static boolean activated;
     private static int ticksWaitingForActivation;
     private static int stateChangeGraceTicks;
@@ -68,23 +79,33 @@ public final class ClientFollower {
         }
 
         ResourceLocation melody = target.melody();
-        // 原版包：把服务端物品切换为同一曲目并从当前刻开始
-        PacketDistributor.sendToServer(ItemActionMessage.fromStateAndMelody(ItemActionMessage.State.PLAY, melody));
-
-        if (syncTracks) {
-            syncTracksToServer(mc, melody, target.entityId());
+        if (melody == null || target.name() == null) {
+            return false;
         }
-
-        // 目标未处于演奏状态（暂停/仅选择）时，自己也保持暂停以镜像曲目选择
+        // 先按实体 ID 重新定位目标并核对曲目，避免信任缓存的状态发出失效的跟随包
+        Entity liveTarget = mc.level.getEntity(target.entityId());
+        if (!(liveTarget instanceof LivingEntity livingTarget)) {
+            ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.follow.no_target", true);
+            return false;
+        }
+        PlayerMusicState liveState = ClientStateCache.effectiveStateOf(livingTarget);
+        if (liveState == null || !melody.equals(liveState.melody())) {
+            ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.follow.no_target", true);
+            return false;
+        }
+        if (targetEntityId != null && targetEntityId == target.entityId() && melody.equals(followedMelody)) {
+            return true;
+        }
         boolean targetStopped = !target.playing();
-        if (targetStopped) {
-            PacketDistributor.sendToServer(ItemActionMessage.fromState(ItemActionMessage.State.PAUSE));
-        }
+        // 先锁定要跟随的那件乐器（已选目标曲目优先），此后开始/暂停判断都只看这件，双手规则统一
+        trackedHand = findInstrumentHand(mc.player, melody);
 
+        // 本地状态先完整建立，再发网络包；避免发送中途异常留下“正在播放却没有跟随状态”的不一致
         lastLevel = mc.level;
         targetEntityId = target.entityId();
         followedMelody = melody;
         wePaused = targetStopped;
+        trackSyncPending = syncTracks;
         activated = false;
         ticksWaitingForActivation = 0;
         // 已发送 PLAY/PAUSE 包，必须等待服务端同步回物品组件后再判断本地暂停状态，避免刚启动就被误判为手动操作
@@ -93,6 +114,22 @@ public final class ClientFollower {
         mirroredTargetPlaying = !targetStopped;
         pendingTargetPlaying = !targetStopped;
         pendingTargetPlayingTicks = 0;
+
+        try {
+            // 与原版服务端 ItemActionMessage 处理顺序一致：PLAY 切换曲目后先保存音轨，
+            // 再 PAUSE 镜像暂停状态；开始播放时不会快照这一次的轨道集合外的值。
+            PacketDistributor.sendToServer(ItemActionMessage.fromStateAndMelody(ItemActionMessage.State.PLAY, melody));
+            if (syncTracks) {
+                syncTracksToServer(mc, melody, target.entityId());
+            }
+            if (targetStopped) {
+                PacketDistributor.sendToServer(ItemActionMessage.fromState(ItemActionMessage.State.PAUSE));
+            }
+        } catch (RuntimeException error) {
+            clear();
+            ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.follow.no_target", true);
+            return false;
+        }
 
         ClientActions.message(mc, "message.immersive_melodies_ensemble_sync.follow.success", false,
                 target.name(),
@@ -104,6 +141,8 @@ public final class ClientFollower {
         targetEntityId = null;
         followedMelody = null;
         wePaused = false;
+        trackSyncPending = false;
+        trackedHand = null;
         activated = false;
         ticksWaitingForActivation = 0;
         stateChangeGraceTicks = 0;
@@ -111,13 +150,18 @@ public final class ClientFollower {
         mirroredTargetPlaying = false;
         pendingTargetPlaying = false;
         pendingTargetPlayingTicks = 0;
+        lastLevel = null;
     }
 
     /**
      * 每个客户端游戏刻调用。
      */
     public static void tick(Minecraft mc) {
+        // 无活跃跟随时仍要释放旧世界引用，不能直接返回把强引用永久留在静态字段里
         if (targetEntityId == null || followedMelody == null) {
+            if (lastLevel != null && (mc.level == null || lastLevel != mc.level)) {
+                lastLevel = null;
+            }
             return;
         }
         if (mc.player == null || mc.level == null) {
@@ -138,21 +182,33 @@ public final class ClientFollower {
             return;
         }
         double range = ClientConfig.SYNC_RANGE.get();
-        if (mc.player.distanceTo(target) > range * 2.0) {
+        if (mc.player.distanceTo(target) > range) {
             stopLost(mc);
             return;
         }
 
-        // 检查自己手中是否有目标曲目的乐器，以及是否被用户手动暂停/切歌
+        // 检查自己手中是否有目标曲目的乐器，以及是否被用户手动暂停/切歌；只看启动时锁定的那件
         boolean anyInstrument = false;
         boolean anyMatch = false;
+        ItemStack handStack = trackedHand != null ? mc.player.getItemInHand(trackedHand) : ItemStack.EMPTY;
         for (ItemStack stack : mc.player.getHandSlots()) {
             if (!(stack.getItem() instanceof InstrumentItem)) {
                 continue;
             }
             anyInstrument = true;
-            if (stack.has(InstrumentItem.MELODY) && followedMelody.equals(stack.get(InstrumentItem.MELODY))) {
+            if (stack == handStack || followedMelody.equals(stack.get(InstrumentItem.MELODY))) {
+                if (stack.has(InstrumentItem.MELODY) && followedMelody.equals(stack.get(InstrumentItem.MELODY))) {
+                    anyMatch = true;
+                }
+            }
+        }
+        if (!anyMatch && trackedHand != null) {
+            // 锁定乐器被换走/换曲时，允许在另一只手中重新找到同一曲目的乐器再锁定
+            InteractionHand found = findInstrumentHand(mc.player, followedMelody);
+            if (found != null) {
+                trackedHand = found;
                 anyMatch = true;
+                handStack = mc.player.getItemInHand(found);
             }
         }
         if (!anyInstrument) {
@@ -178,10 +234,11 @@ public final class ClientFollower {
         // forceDisableAutoSync 关闭时目标的有效曲目可能被原版 autoSynchronize 覆盖，这里读取与界面一致的有效状态
         PlayerMusicState targetState = ClientStateCache.effectiveStateOf(target);
         boolean targetSwitched = targetState == null || !followedMelody.equals(targetState.melody());
-        // 以主演奏乐器（正在演奏的优先）判断自己是否切歌，副手额外携带的乐器不影响跟随
-        ItemStack ownStack = ClientStateCache.findMelodyInstrument(mc.player);
-        ResourceLocation ownMelody = ownStack == null ? null : ownStack.get(InstrumentItem.MELODY);
-        boolean ownSwitched = !anyMatch || ownMelody == null || !followedMelody.equals(ownMelody);
+        // 只以启动时锁定的那件乐器判断自己是否切歌；双手同时持乐器时不因另一件而误停
+        ItemStack ownStack = trackedHand != null ? mc.player.getItemInHand(trackedHand)
+                : ClientStateCache.findMelodyInstrument(mc.player);
+        boolean ownSwitched = ownStack == null || ownStack.isEmpty() || !anyMatch
+                || !followedMelody.equals(ownStack.get(InstrumentItem.MELODY));
         if (targetSwitched || ownSwitched) {
             stopGraceTicks++;
             if (stopGraceTicks <= STOP_GRACE_TICKS) {
@@ -221,28 +278,52 @@ public final class ClientFollower {
         InstrumentItem ownInstrument = (InstrumentItem) ownStack.getItem();
         boolean ownPaused = !(ownInstrument.isPlaying(ownStack) && ownStack.get(InstrumentItem.START_TIME) != null);
 
+        // 音轨同步已激活且目标组件稳定后，若观察值与启动时不同再补同步一次，避免启动瞬间延迟读值
+        if (trackSyncPending && activated) {
+            syncTracksToServer(mc, followedMelody, targetEntityId);
+            trackSyncPending = false;
+        }
+
         if (mirroredTargetPlaying) {
-            if (wePaused) {
-                // 目标恢复演奏：自己也恢复
+            if (!ownPaused) {
+                // 已经在播放（宽限期内用户手动恢复或服务端镜像）时不要重复发 CONTINUE，避免从头重启
+                wePaused = false;
+            } else if (wePaused) {
                 PacketDistributor.sendToServer(ItemActionMessage.fromState(ItemActionMessage.State.CONTINUE));
                 wePaused = false;
                 stateChangeGraceTicks = STATE_CHANGE_GRACE_TICKS;
-            } else if (ownPaused && stateChangeGraceTicks <= 0) {
-                // 目标仍在演奏但自己处于暂停：视为用户手动暂停，停止跟随
-                clear();
+            } else if (stateChangeGraceTicks <= 0) {
+                stopWithMessage(mc, "message.immersive_melodies_ensemble_sync.follow.sync_mismatch");
             }
             // 本地播放进度由 ClientEnsembleAligner 按“同曲目、最早开始者优先”统一对齐
         } else {
-            if (!wePaused) {
-                // 目标暂停/停止：自己也暂停
+            if (ownPaused) {
+                wePaused = true;
+            } else if (!wePaused) {
                 PacketDistributor.sendToServer(ItemActionMessage.fromState(ItemActionMessage.State.PAUSE));
                 wePaused = true;
                 stateChangeGraceTicks = STATE_CHANGE_GRACE_TICKS;
-            } else if (!ownPaused && stateChangeGraceTicks <= 0) {
-                // 目标仍暂停但自己处于演奏：视为用户手动恢复，停止跟随
-                clear();
+            } else if (stateChangeGraceTicks <= 0) {
+                stopWithMessage(mc, "message.immersive_melodies_ensemble_sync.follow.sync_mismatch");
             }
         }
+    }
+
+    /** 在双手中定位持有目标曲目的乐器：命中目标曲目优先，其次退回第一件已选曲乐器，找不到返回 null。 */
+    private static InteractionHand findInstrumentHand(LocalPlayer player, ResourceLocation melody) {
+        InteractionHand fallback = null;
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack stack = player.getItemInHand(hand);
+            if (stack.getItem() instanceof InstrumentItem && stack.has(InstrumentItem.MELODY)) {
+                if (melody.equals(stack.get(InstrumentItem.MELODY))) {
+                    return hand;
+                }
+                if (fallback == null) {
+                    fallback = hand;
+                }
+            }
+        }
+        return fallback;
     }
 
     private static boolean hasAnyInstrument(LocalPlayer player) {
@@ -290,10 +371,17 @@ public final class ClientFollower {
         }
 
         int loadedTrackCount = ClientStateCache.loadedMelodyTrackCount(melody);
-        // 覆盖原版可能使用的全部轨道索引，避免 >15 的旧启用轨道残留
+        // 覆盖原版可能使用的全部轨道索引，避免 >15 的旧启用轨道残留；但发包总数有硬上限，
+        // 对端出现异常大索引时直接放弃同步本次，而不是近乎无上限地发送
         int scanLimit = Math.max(MAX_SYNCED_TRACK_INDEX, loadedTrackCount > 0 ? loadedTrackCount : 0);
         for (int track : wanted) {
             scanLimit = Math.max(scanLimit, track + 1);
+            if (scanLimit > MAX_TRACK_SYNC_PACKETS) {
+                return;
+            }
+        }
+        if (scanLimit > MAX_TRACK_SYNC_PACKETS) {
+            return;
         }
         for (int i = 0; i < scanLimit; i++) {
             PacketDistributor.sendToServer(new TrackToggleMessage(melody, i, wanted.contains(i)));
