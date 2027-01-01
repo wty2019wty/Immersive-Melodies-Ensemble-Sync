@@ -19,7 +19,7 @@ displayTest="IGNORE_ALL_VERSION"
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"
-    versionRange="[21.1.0,)"
+    versionRange="${neo_range}"
     ordering="NONE"
     side="CLIENT"
 
@@ -33,6 +33,6 @@ displayTest="IGNORE_ALL_VERSION"
 [[dependencies.${mod_id}]]
     modId="immersive_melodies"
     type="required"
-    versionRange="[0.8.6,0.9.0)"
+    versionRange="${im_range}"
     ordering="AFTER"
     side="CLIENT"

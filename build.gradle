@@ -118,7 +118,7 @@ configurations {
 // 从 Modrinth CDN 下载 Immersive Melodies 的 jar 到 libs/（libs/ 不入仓库，见 .gitignore）。
 // 下载参数在 gradle.properties 中声明：im_url / im_sha256；校验失败直接让构建失败，
 // 避免使用被篡改或损坏的上游二进制。任务输出声明为文件，保证增量构建时不重复下载。
-def immersiveMelodiesJarProvider = layout.projectDirectory.file("libs/immersive_melodies-neoforge-${im_version}+1.21.1.jar")
+def immersiveMelodiesJarProvider = layout.projectDirectory.file("libs/${im_file}")
 def imUrl = im_url
 def imSha256 = im_sha256
 def imJarFile = immersiveMelodiesJarProvider.asFile
@@ -164,31 +164,10 @@ def fetchImmersiveMelodies = tasks.register("fetchImmersiveMelodies") {
 
 dependencies {
     // Immersive Melodies 1.21.1 NeoForge（仅编译与本地开发运行使用，不进产物也不进入发布 POM）
-    // jar 不入仓库：由 fetchImmersiveMelodies 任务从 Modrinth CDN 下载到 libs/ 并校验 SHA-256
+    // jar 不入仓库：由 fetchImmersiveMelodies 任务从 Modrinth CDN 下载到 libs/ 并校验 SHA-256，
+    // 版本统一由 gradle.properties 的 im_version / im_file / im_range 声明，mods.toml 模板引用同一属性。
     compileOnly files(immersiveMelodiesJarProvider, fetchImmersiveMelodies)
     localRuntime files(immersiveMelodiesJarProvider, fetchImmersiveMelodies)
-
-    // Example optional mod dependency with JEI
-    // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
-    // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
-    // compileOnly "mezz.jei:jei-${mc_version}-neoforge-api:${jei_version}"
-    // We add the full version to localRuntime, not runtimeOnly, so that we do not publish a dependency on it
-    // localRuntime "mezz.jei:jei-${mc_version}-neoforge:${jei_version}"
-
-    // Example mod dependency using a mod jar from ./libs with a flat dir repository
-    // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
-    // The group id is ignored when searching -- in this case, it is "blank"
-    // implementation "blank:coolmod-${mc_version}:${coolmod_version}"
-
-    // Example mod dependency using a file as dependency
-    // implementation files("libs/coolmod-${mc_version}-${coolmod_version}.jar")
-
-    // Example project dependency using a sister or child project:
-    // implementation project(":myproject")
-
-    // For more info:
-    // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
-    // http://www.gradle.org/docs/current/userguide/dependency_management.html
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
@@ -205,6 +184,8 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_version            : mod_version,
             mod_authors            : mod_authors,
             mod_description        : mod_description,
+            im_range               : im_range,
+            neo_range              : neo_range,
     ]
     inputs.properties replaceProperties
     expand replaceProperties

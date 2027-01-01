@@ -40,6 +40,11 @@ run-data/
 repo/
 !**/src/**/repo/
 
+### 崩溃与临时残留 ###
+*.log
+hs_err_pid*
+*.tmp
+
 ### 本地依赖（构建时按需下载，见 build.gradle 的 fetchImmersiveMelodies 任务） ###
 /libs/*.jar
 !libs/.gitkeep
