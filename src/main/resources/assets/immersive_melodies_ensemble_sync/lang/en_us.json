@@ -60,5 +60,7 @@
   "immersive_melodies_ensemble_sync.configuration.syncTracks": "Sync Tracks When Following",
   "immersive_melodies_ensemble_sync.configuration.syncTracks.tooltip": "Whether to sync the target's enabled tracks when following another player or mob (this changes and saves your track settings for that melody and does not restore them after following stops).",
   "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync": "Force Disable Vanilla Auto Sync",
-  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync.tooltip": "Whether to force-disable vanilla autoSynchronize (latest starter wins) and use this mod's same-melody earliest-starter alignment. When disabled, this mod stops interfering and vanilla autoSynchronize applies."
+  "immersive_melodies_ensemble_sync.configuration.forceDisableAutoSync.tooltip": "Whether to force-disable vanilla autoSynchronize (latest starter wins) and use this mod's same-melody earliest-starter alignment. When disabled, this mod stops interfering and vanilla autoSynchronize applies.",
+  "immersive_melodies_ensemble_sync.configuration.ensembleChatNotifications": "Ensemble Chat Notifications",
+  "immersive_melodies_ensemble_sync.configuration.ensembleChatNotifications.tooltip": "Whether to announce ensemble start, end, and members joining or leaving in chat. When disabled, ensembles are still tracked silently and changes made while disabled are not replayed when re-enabled."
 }

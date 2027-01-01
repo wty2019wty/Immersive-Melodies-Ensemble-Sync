@@ -227,7 +227,8 @@ public final class ClientEnsembleNotifier {
     }
 
     private static void sendChat(Minecraft mc, String key, ChatFormatting color, Object... args) {
-        if (mc.player == null) {
+        // 关闭聊天提醒时静默跳过发送；tick 仍会提交最新成员集合作为基线，重新开启后不会补发关闭期间的变化。
+        if (mc.player == null || !ClientConfig.ENSEMBLE_CHAT_NOTIFICATIONS.get()) {
             return;
         }
         MutableComponent message = Component.empty()

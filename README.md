@@ -32,6 +32,7 @@ Immersive Melodies 的纯客户端附属模组（NeoForge 1.21.1），让你在�
 | `syncRange` | `48`（8–256） | 能看到和识别合奏的距离（方块） |
 | `syncTracks` | `true` | 跟随时同步对方启用的音轨（会改自己在这首歌上的音轨设置，且不会自动恢复） |
 | `forceDisableAutoSync` | `true` | 开：用本模组的合奏对齐；关：用原版同步 |
+| `ensembleChatNotifications` | `true` | 是否在聊天栏提示合奏开始/结束及成员加入/退出；关时静默记录，重新开启不补发关闭期间的变化 |
 
 ## 注意
 

@@ -23,6 +23,11 @@ public final class ClientConfig {
                     + "vanilla autoSynchronize applies.")
             .define("forceDisableAutoSync", true);
 
+    public static final ModConfigSpec.BooleanValue ENSEMBLE_CHAT_NOTIFICATIONS = BUILDER
+            .comment("Whether to announce ensemble start, end, and members joining or leaving in chat. "
+                    + "When disabled, ensembles are still tracked silently and changes made while disabled are not replayed when re-enabled.")
+            .define("ensembleChatNotifications", true);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     private ClientConfig() {
