@@ -45,9 +45,11 @@ public final class ClientStateCache {
     private static final Field PROGRESS_MAP = findProgressMap();
     /** 原版 ClientMelodyManager#melodies，仅用于无副作用地读取已加载曲目的音轨数量。 */
     private static final Field CLIENT_MELODIES = findClientMelodies();
-    /** 同曲目最早开始者的目标起始刻变化时才变化；多组同时变化只记录最近一次切换的刻数。 */
+    /** 候选基准需连续保持该游戏刻数后才接管；仅每刻主扫描推进，界面快照不推进。 */
     private static final int LEADER_CACHE_TICKS = 5;
     private static final Map<ResourceLocation, Long> LEADER_STARTS = new HashMap<>();
+    /** 待接管候选的起始刻；候选变化时重置计数，避免轮换候选累计误接管。 */
+    private static final Map<ResourceLocation, Long> LEADER_CANDIDATES = new HashMap<>();
     private static final Map<ResourceLocation, Integer> LEADER_STABLE_TICKS = new HashMap<>();
     private static final Map<ResourceLocation, String> MELODY_NAME_CACHE = new HashMap<>();
     private static boolean reflectionFailureLogged;
@@ -171,7 +173,8 @@ public final class ClientStateCache {
         }
 
         List<Entry> entries = new ArrayList<>();
-        for (EntityState entityState : effectiveStatesIncludingSelf(level, self)) {
+        // 界面快照不推进粘性候选计数（advanceLeader=false）：候选稳定性只按游戏刻计
+        for (EntityState entityState : effectiveStatesIncludingSelf(level, self, false)) {
             PlayerMusicState state = entityState.state();
             if (state.entityId() == self.getId()) {
                 continue;
@@ -195,10 +198,12 @@ public final class ClientStateCache {
         if (level == null || self == null) {
             return List.of();
         }
-        return effectiveStatesIncludingSelf(level, self);
+        // 每刻主扫描推进候选计数（advanceLeader=true）；仅此入口按刻推进
+        return effectiveStatesIncludingSelf(level, self, true);
     }
 
-    private static List<EntityState> effectiveStatesIncludingSelf(ClientLevel level, LocalPlayer self) {
+    private static List<EntityState> effectiveStatesIncludingSelf(ClientLevel level, LocalPlayer self,
+                                                                    boolean advanceLeader) {
         int rangeValue = ClientConfig.SYNC_RANGE.get();
         invalidateLeaderCacheForRange(rangeValue);
         double range = rangeValue;
@@ -238,6 +243,7 @@ public final class ClientStateCache {
         // 避免所有人时间线因边界抖动而跳变；组消失后下次重出现再重新选取。
         Map<ResourceLocation, GroupAlignment> alignments = new HashMap<>();
         LEADER_STARTS.keySet().retainAll(playingGroups.keySet());
+        LEADER_CANDIDATES.keySet().retainAll(playingGroups.keySet());
         LEADER_STABLE_TICKS.keySet().retainAll(playingGroups.keySet());
         for (Map.Entry<ResourceLocation, List<EntityState>> entry : playingGroups.entrySet()) {
             List<EntityState> audibleMembers = new ArrayList<>();
@@ -250,17 +256,30 @@ public final class ClientStateCache {
             long freshLeader = audibleMembers.isEmpty() ? Long.MAX_VALUE : earliestStartTime(audibleMembers);
             Long sticky = LEADER_STARTS.get(entry.getKey());
             long leader = (sticky != null && freshLeader != Long.MAX_VALUE) ? sticky : freshLeader;
-            if (freshLeader != Long.MAX_VALUE && (sticky == null || leader != freshLeader)) {
-                // 新领导者持续出现若干刻后才接管，避免一次边界跨越就换基准
-                int ticks = LEADER_STABLE_TICKS.getOrDefault(entry.getKey(), 0) + 1;
-                if (sticky == null || ticks >= LEADER_CACHE_TICKS) {
-                    leader = freshLeader;
-                    LEADER_STABLE_TICKS.put(entry.getKey(), 0);
-                } else {
-                    LEADER_STABLE_TICKS.put(entry.getKey(), ticks);
+            if (freshLeader != Long.MAX_VALUE && sticky != null && leader != freshLeader) {
+                // 候选身份变化时重置计数：只有同一候选连续保持满 LEADER_CACHE_TICKS 刻才接管，
+                // 轮换候选（成员在阈值边缘来回）不得累计计数误触发接管。
+                // 界面快照（advanceLeader=false）只读不推进：不改候选、不计数、不接管。
+                if (advanceLeader) {
+                    Long candidate = LEADER_CANDIDATES.get(entry.getKey());
+                    int ticks = (candidate != null && candidate == freshLeader)
+                            ? LEADER_STABLE_TICKS.getOrDefault(entry.getKey(), 0) + 1 : 1;
+                    LEADER_CANDIDATES.put(entry.getKey(), freshLeader);
+                    if (ticks >= LEADER_CACHE_TICKS) {
+                        leader = freshLeader;
+                        LEADER_CANDIDATES.remove(entry.getKey());
+                        LEADER_STABLE_TICKS.remove(entry.getKey());
+                    } else {
+                        LEADER_STABLE_TICKS.put(entry.getKey(), ticks);
+                    }
                 }
             } else {
-                LEADER_STABLE_TICKS.put(entry.getKey(), 0);
+                // 无候选竞争（无粘性基准或候选与基准相同）：清掉残留候选计数
+                LEADER_CANDIDATES.remove(entry.getKey());
+                LEADER_STABLE_TICKS.remove(entry.getKey());
+                if (sticky == null && freshLeader != Long.MAX_VALUE) {
+                    leader = freshLeader;
+                }
             }
             if (leader != Long.MAX_VALUE) {
                 LEADER_STARTS.put(entry.getKey(), leader);
@@ -461,7 +480,6 @@ public final class ClientStateCache {
         return fallback;
     }
 
-    /** 路径最后一段并只去除末尾的 .midi/.mid 后缀（不做任意位置子串替换）。 */
     /** 同步范围变化时清理粘性领导缓存，避免按旧范围保留的基准继续生效。 */
     static void invalidateLeaderCacheForRange(int range) {
         if (lastSyncedRange == range) {
@@ -469,9 +487,11 @@ public final class ClientStateCache {
         }
         lastSyncedRange = range;
         LEADER_STARTS.clear();
+        LEADER_CANDIDATES.clear();
         LEADER_STABLE_TICKS.clear();
     }
 
+    /** 路径最后一段并只去除末尾的 .midi/.mid 后缀（不做任意位置子串替换）。 */
     private static String lastPathSegment(ResourceLocation melody) {
         String path = melody.getPath();
         int slash = path.lastIndexOf('/');

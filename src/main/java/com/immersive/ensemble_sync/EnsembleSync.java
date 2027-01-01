@@ -1,5 +1,6 @@
 package com.immersive.ensemble_sync;
 
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.common.Mod;
 
 /**
@@ -10,4 +11,9 @@ import net.neoforged.fml.common.Mod;
 @Mod(EnsembleSync.MODID)
 public final class EnsembleSync {
     public static final String MODID = "immersive_melodies_ensemble_sync";
+
+    /** 本模组命名空间下的资源 ID；保留公开 API，避免外部 addon 编译断裂。 */
+    public static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(MODID, path);
+    }
 }

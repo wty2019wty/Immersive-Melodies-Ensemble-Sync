@@ -4,6 +4,7 @@ import com.immersive.ensemble_sync.client.ClientMusicPreferences.Kind;
 import com.immersive.ensemble_sync.client.ClientMusicPreferences.Rule;
 import com.immersive.ensemble_sync.client.mixin.EntryAccess;
 import com.immersive.ensemble_sync.client.mixin.ScreenAccess;
+import com.immersive.ensemble_sync.client.mixin.ScreenErrorAccess;
 import immersive_melodies.client.gui.ImmersiveMelodiesScreen;
 import immersive_melodies.client.gui.widget.MelodyListWidget;
 import immersive_melodies.client.gui.widget.TexturedButtonWidget;
@@ -62,9 +63,8 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
     private int catalogSize;
     private int draggingColumn = -1;
     private int dragGrabOffset;
-    private boolean toolbarMismatchLogged;
-    /** 滑块矩形缓存：绘制与拖动命中共用同一套几何，避免滑块与实际可点击区域不一致。 */
-    private final java.util.Map<Integer, int[]> thumbRects = new java.util.HashMap<>();
+    /** 工具栏漂移只在进程内告警一次，用静态标记跨多个乐谱屏实例保持。 */
+    private static boolean toolbarMismatchLogged;
 
     private static String text(String key, Object... args) {
         return Component.translatable("screen.immersive_melodies_ensemble_sync." + key, args).getString();
@@ -76,6 +76,11 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
 
     private ScreenAccess access() {
         return (ScreenAccess) (Object) this;
+    }
+
+    /** 可选错误访问器可能未应用成功，先做可用性检查，避免渲染期因缺少实现而崩溃。 */
+    private ScreenErrorAccess errorAccess() {
+        return this instanceof ScreenErrorAccess error ? error : null;
     }
 
     @Override
@@ -120,8 +125,11 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
         catalog.clear();
         tracks = List.of();
         int lists = 0;
+        // 必须在 setX 之前记录原始偏移，否则比对到的是变换后的新坐标，必然误报漂移
+        java.util.List<Integer> rawToolOffsets = new ArrayList<>();
         for (var widget : children()) {
             if (widget instanceof TexturedButtonWidget button) {
+                rawToolOffsets.add(button.getX() - width / 2);
                 button.setX(book.toolX(button.getX() - width / 2));
                 button.setY(book.footer());
                 tools.add(button);
@@ -139,10 +147,11 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
         showingTracks = lists > 1;
         catalogSize = ClientMelodyManager.getMelodiesList().size();
         // 工具栏按钮靠上游固定偏移识别；漂移时记录一次告警而非静默错位，避免排查无据
-        if (!tools.isEmpty() && !TOOL_OFFSETS.contains(tools.stream().map(b -> b.getX() - width / 2).toList().toString())) {
+        if (!tools.isEmpty() && !TOOL_OFFSETS.contains(rawToolOffsets.toString())) {
             if (!toolbarMismatchLogged) {
                 toolbarMismatchLogged = true;
-                LogUtils.getLogger().warn("Immersive Melodies toolbar layout differs from expected offsets: {}", TOOL_OFFSETS);
+                LogUtils.getLogger().warn("Immersive Melodies toolbar layout differs from expected offsets: {} (actual: {})",
+                        TOOL_OFFSETS, rawToolOffsets);
             }
         }
         selectSongs();
@@ -303,8 +312,9 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
             graphics.fill(ribbon + index, top + 18, ribbon + index + 1, top + 23 - index, 0xff8c3324);
             graphics.fill(ribbon + 9 - index, top + 18, ribbon + 10 - index, top + 23 - index, 0xff8c3324);
         }
-        Component error = access().ensembleSync$error();
-        if (error != null && System.currentTimeMillis() - access().ensembleSync$lastError() < 5000) {
+        ScreenErrorAccess errorAccessor = errorAccess();
+        Component error = errorAccessor == null ? null : errorAccessor.ensembleSync$error();
+        if (errorAccessor != null && error != null && System.currentTimeMillis() - errorAccessor.ensembleSync$lastError() < 5000) {
             String clipped = fit(error.getString(), book.pageWidth() * 2 - 16);
             graphics.drawCenteredString(font, Component.literal(clipped), center, Math.max(0, top - 16), 0xffff5555);
             if (!clipped.equals(error.getString())) {
@@ -442,7 +452,10 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
             var state = entry.state();
             int y = book.rows() + index * PERSON;
             Item instrument = BuiltInRegistries.ITEM.get(state.instrument());
-            boolean muted = ClientMusicPreferences.muted(entry.entity(), instrument, state.melody());
+            // 标记口径与音频过滤同源：优先进度条目曲目（effectiveMelodyOf），
+            // 切歌窗口期内以实际发声曲目为准，进度追上后与扫描状态一致
+            boolean muted = ClientMusicPreferences.muted(entry.entity(), instrument,
+                    ClientStateCache.effectiveMelodyOf(entry.entity()));
             boolean hover = over(mouseX, mouseY, x, y, width, PERSON);
             if (hover) graphics.fill(x, y, x + width - 3, y + PERSON, 0x30a57228);
             if (entry.entity() instanceof AbstractClientPlayer player) {
@@ -497,19 +510,18 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
         scrollbar(graphics, right, column, OPTION, entries.size());
     }
 
-    /** 计算滑块矩形 [top, height] 并缓存；无滚动需求时返回 null。绘制与拖动共用同一几何。 */
+    /** 计算滑块矩形 [top, height]；无滚动需求时返回 null。绘制、命中与拖动共用同一几何。 */
     private int[] thumbRect(int column, int step, int size) {
         int count = book.capacity(step);
         if (size <= count) {
-            thumbRects.remove(column);
             return null;
         }
         int height = count * step;
-        int thumb = Math.max(MIN_THUMB_HEIGHT, height * count / size);
+        // 最小滑块高不能超过轨道高：极小窗口下 count*step 可能小于 MIN_THUMB_HEIGHT，
+        // 否则滑块会高过轨道且拖动行程为负值；封顶后 travel 至少为 0
+        int thumb = Math.min(height, Math.max(MIN_THUMB_HEIGHT, height * count / size));
         int top = book.rows() + (height - thumb) * scroll[column] / (size - count);
-        int[] rect = {top, thumb};
-        thumbRects.put(column, rect);
-        return rect;
+        return new int[]{top, thumb};
     }
 
     private void scrollbar(GuiGraphics graphics, boolean right, int column, int step, int size) {
@@ -656,7 +668,7 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
             index += scroll[1];
             if (showingTracks) {
                 if (index < tracks.size()) tracks.get(index).mouseClicked(mouseX, mouseY, button);
-            } else if (index < nearby.size() && ClientActions.follow(nearby.get(index).state().entityId())) onClose();
+            } else if (index < nearby.size() && ClientActions.follow(nearby.get(index).state())) onClose();
         } else if (index + scroll[0] < songs.size()) {
             Tune tune = songs.get(index + scroll[0]);
             if (mouseX >= x + width - 17) {

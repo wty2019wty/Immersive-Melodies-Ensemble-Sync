@@ -14,10 +14,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 音频过滤与界面“已静音”标记使用同一取数口径：
- * 都经 ClientStateCache.effectiveMelodyOf（已有进度优先、回退物品组件），避免切换数刻内标记与发声相反。
+ * 音频过滤取数口径：经 {@link ClientStateCache#effectiveMelodyOf}（已有进度优先、回退物品组件），
+ * 与实际发声曲目一致。界面“已静音”标记取扫描状态的曲目（强制对齐模式下为物品组件），
+ * 切歌窗口期内两者可短暂不一致，进度追上后自动一致。
  * 自由演奏没有曲目 ID，song=null 时只匹配乐器、类型与演奏者规则（含对自己的演奏者规则，
- * 此时本机无声但仍按原版广播，语义与界面过滤一致）。
+ * 此时本机无声但仍按原版广播）。
  */
 @Mixin(value = InstrumentItem.class, remap = false)
 abstract class InstrumentAudioMixin {

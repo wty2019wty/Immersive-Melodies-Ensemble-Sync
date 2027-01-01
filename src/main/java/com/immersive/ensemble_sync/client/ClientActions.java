@@ -7,10 +7,8 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 /**
- * 客户端发起的合奏操作（纯客户端实现）。
- */
-/**
- * 客户端主线程入口：follow 直接接受已解析状态，避免 followNearest 二次全量扫描与重复竞态提示。
+ * 客户端主线程入口：纯客户端合奏操作。
+ * {@code follow(PlayerMusicState)} 直接接受已解析状态，避免二次全量扫描与重复竞态提示。
  */
 public final class ClientActions {
     private ClientActions() {
