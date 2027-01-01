@@ -37,7 +37,7 @@ jobs:
 
       # libs/ 不入仓库：构建时由 fetchImmersiveMelodies 任务下载，按 gradle.properties 的哈希生成缓存键
       - name: Cache Immersive Melodies jar
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: libs
           key: immersive-melodies-${{ hashFiles('gradle.properties') }}
