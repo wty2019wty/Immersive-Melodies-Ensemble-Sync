@@ -38,6 +38,9 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
     private static final int SONG = 11, PERSON = 23, OPTION = 14;
     /** 上游 0.8.6 工具栏按钮的固定偏移集合，用于坐标漂移告警核对。 */
     private static final java.util.Set<String> TOOL_OFFSETS = java.util.Set.of("[-75, -48, -28, -8, 19, 59]");
+    /** 滑条宽度与最小滑块高度：与原版选择列表的 6px 条宽一致；位置见 BookLayout.scrollbarX/gutter。 */
+    private static final int SCROLLBAR_WIDTH = 6;
+    private static final int MIN_THUMB_HEIGHT = 12;
     private static final int TURN_MS = 440;
     private record Tune(ResourceLocation id, String title, Runnable action) {}
     private record Option(Rule rule, String name) {}
@@ -60,6 +63,8 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
     private int draggingColumn = -1;
     private int dragGrabOffset;
     private boolean toolbarMismatchLogged;
+    /** 滑块矩形缓存：绘制与拖动命中共用同一套几何，避免滑块与实际可点击区域不一致。 */
+    private final java.util.Map<Integer, int[]> thumbRects = new java.util.HashMap<>();
 
     private static String text(String key, Object... args) {
         return Component.translatable("screen.immersive_melodies_ensemble_sync." + key, args).getString();
@@ -492,32 +497,46 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
         scrollbar(graphics, right, column, OPTION, entries.size());
     }
 
-    private void scrollbar(GuiGraphics graphics, boolean right, int column, int step, int size) {
+    /** 计算滑块矩形 [top, height] 并缓存；无滚动需求时返回 null。绘制与拖动共用同一几何。 */
+    private int[] thumbRect(int column, int step, int size) {
         int count = book.capacity(step);
-        if (size <= count) return;
-        int x = book.start(right) + book.contentWidth() - 2, height = count * step;
-        int thumb = Math.max(5, height * count / size);
+        if (size <= count) {
+            thumbRects.remove(column);
+            return null;
+        }
+        int height = count * step;
+        int thumb = Math.max(MIN_THUMB_HEIGHT, height * count / size);
         int top = book.rows() + (height - thumb) * scroll[column] / (size - count);
-        graphics.fill(x, book.rows(), x + 2, book.rows() + height, 0x35705032);
-        graphics.fill(x, top, x + 2, top + thumb, 0xff906e4a);
+        int[] rect = {top, thumb};
+        thumbRects.put(column, rect);
+        return rect;
+    }
+
+    private void scrollbar(GuiGraphics graphics, boolean right, int column, int step, int size) {
+        int[] rect = thumbRect(column, step, size);
+        if (rect == null) return;
+        int count = book.capacity(step);
+        int height = count * step;
+        int x = book.scrollbarX(right);
+        graphics.fill(x, book.rows(), x + SCROLLBAR_WIDTH, book.rows() + height, 0x35705032);
+        graphics.fill(x, rect[0], x + SCROLLBAR_WIDTH, rect[0] + rect[1], 0xff906e4a);
     }
 
     private int scrollbarColumn(double mouseX, double mouseY) {
         boolean right = mouseX >= book.spine();
-        int x = book.start(right) + book.contentWidth() - 5;
-        if (mouseX < x || mouseX > x + 8 || mouseY < book.rows() || mouseY >= book.rows() + book.listHeight()) return -1;
+        // 命中带只覆盖内容区右侧的留白沟槽（滑条本身 6px + 两侧各 1px）
+        int x = book.scrollbarX(right) - 1;
+        if (mouseX < x || mouseX > x + SCROLLBAR_WIDTH + 2 || mouseY < book.rows() || mouseY >= book.rows() + book.listHeight()) return -1;
         if (filtering) return right ? 3 : 2;
         return right ? 1 : 0;
     }
 
-    // 仅在指针位于滑块本体（含上下 2px 容差）时响应拖动；轨道区与外扩带归各列行点击，
-    // 避免吞掉行尾文字、星标与增删标记。是否需要滚动由调用方结合 size/count 判定。
+    // 仅在指针位于滑块本体（含上下 2px 容差）时响应拖动；轨道区与外扩带归各列行点击。
+    // 拖动区已移至内容区之外的留白沟槽，不会吞行尾文字、星标与增删标记。
     private boolean overThumb(int column, double mouseY) {
-        int step = scrollbarStep(column), size = scrollbarSize(column), count = book.capacity(step);
-        if (size <= count) return false;
-        int height = count * step, thumb = Math.max(5, height * count / size);
-        int thumbTop = book.rows() + (height - thumb) * scroll[column] / (size - count);
-        return mouseY >= thumbTop - 2 && mouseY <= thumbTop + thumb + 2;
+        int[] rect = thumbRect(column, scrollbarStep(column), scrollbarSize(column));
+        if (rect == null) return false;
+        return mouseY >= rect[0] - 2 && mouseY <= rect[0] + rect[1] + 2;
     }
 
     private int scrollbarStep(int column) {
@@ -534,7 +553,9 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
         if (draggingColumn < 0) return;
         int step = scrollbarStep(draggingColumn), size = scrollbarSize(draggingColumn), count = book.capacity(step);
         if (size <= count) return;
-        int height = count * step, thumb = Math.max(5, height * count / size);
+        int height = count * step;
+        int[] rect = thumbRect(draggingColumn, step, size);
+        int thumb = rect == null ? MIN_THUMB_HEIGHT : rect[1];
         int travel = Math.max(1, height - thumb);
         int desired = (int) mouseY - book.rows() - dragGrabOffset;
         scroll[draggingColumn] = Math.clamp(Math.round(desired * (size - count) / (float) travel), 0, size - count);
@@ -574,11 +595,9 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
         if (button != 0) return false;
         int scrollbar = scrollbarColumn(mouseX, mouseY);
         if (scrollbar >= 0 && overThumb(scrollbar, mouseY)) {
-            int step = scrollbarStep(scrollbar), size = scrollbarSize(scrollbar), count = book.capacity(step);
-            int height = count * step, thumb = Math.max(5, height * count / size);
-            int thumbTop = book.rows() + (height - thumb) * scroll[scrollbar] / (size - count);
+            int[] rect = thumbRect(scrollbar, scrollbarStep(scrollbar), scrollbarSize(scrollbar));
             draggingColumn = scrollbar;
-            dragGrabOffset = (int) mouseY - thumbTop;
+            dragGrabOffset = (int) mouseY - (rect == null ? book.rows() : rect[0]);
             return true;
         }
         boolean right = mouseX >= book.spine();

@@ -15,8 +15,12 @@ record BookLayout(int left, int top, int pageWidth, int height) {
 
     int spine() { return left + pageWidth; }
     int inset() { return pageWidth * 8 / 100; }
-    int contentWidth() { return pageWidth - 2 * inset(); }
+    /** 内容区右侧宽度（含滑条及左右留白）：滑条放在此区，不覆盖行文字。 */
+    int gutter() { return Math.max(8, pageWidth * 6 / 100); }
+    int contentWidth() { return Math.max(1, pageWidth - 2 * inset() - gutter()); }
     int start(boolean right) { return (right ? spine() : left) + inset(); }
+    /** 滑条轨道左缘：内容区右侧留白区内，距内容右缘 2px。 */
+    int scrollbarX(boolean right) { return start(right) + contentWidth() + 2; }
     int header() { return top + Math.max(9, height / 15); }
     int search() { return header() + 15; }
     int rows() { return search() + 16; }
