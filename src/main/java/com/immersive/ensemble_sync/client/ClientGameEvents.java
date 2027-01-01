@@ -21,6 +21,9 @@ public final class ClientGameEvents {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        if (mc == null) {
+            return;
+        }
         // 先应用原版 autoSynchronize 覆盖，保证随后计算的实体状态与当前配置语义一致
         ClientEnsembleAligner.applyAutoSyncOverride();
         ClientFollower.tick(mc);

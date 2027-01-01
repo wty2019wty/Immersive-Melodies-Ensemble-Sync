@@ -5,12 +5,16 @@ license="${mod_license}"
 [[mixins]]
 config="ensemble_sync.client.mixins.json"
 
+[[mixins]]
+config="ensemble_sync.optional.mixins.json"
+
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="${mod_authors}"
 description='''${mod_description}'''
+displayTest="IGNORE_ALL_VERSION"
 
 [[dependencies.${mod_id}]]
     modId="neoforge"

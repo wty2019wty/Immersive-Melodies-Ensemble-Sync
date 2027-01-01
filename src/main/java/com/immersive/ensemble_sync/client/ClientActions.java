@@ -9,6 +9,9 @@ import java.util.List;
 /**
  * 客户端发起的合奏操作（纯客户端实现）。
  */
+/**
+ * 客户端主线程入口：follow 直接接受已解析状态，避免 followNearest 二次全量扫描与重复竞态提示。
+ */
 public final class ClientActions {
     private ClientActions() {
     }
@@ -31,6 +34,14 @@ public final class ClientActions {
         }
         if (target == null) {
             message(mc, "message.immersive_melodies_ensemble_sync.follow.no_target", true);
+            return false;
+        }
+        return follow(target);
+    }
+
+    /** 直接按已解析状态跟随，供 followNearest 避免二次全量快照。 */
+    public static boolean follow(PlayerMusicState target) {
+        if (target == null) {
             return false;
         }
         return ClientFollower.start(target, ClientConfig.SYNC_TRACKS.get());
@@ -58,7 +69,7 @@ public final class ClientActions {
                 break;
             }
         }
-        return follow(chosen.state().entityId());
+        return follow(chosen.state());
     }
 
     public static void message(Minecraft mc, String translationKey, boolean error, Object... args) {
