@@ -39,3 +39,7 @@ run-data/
 **/src/generated/**/.cache/
 repo/
 !**/src/**/repo/
+
+### 本地依赖（构建时按需下载，见 build.gradle 的 fetchImmersiveMelodies 任务） ###
+/libs/*.jar
+!libs/.gitkeep

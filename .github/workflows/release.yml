@@ -35,6 +35,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
+      # libs/ 不入仓库：构建时由 fetchImmersiveMelodies 任务下载，按 gradle.properties 的哈希生成缓存键
+      - name: Cache Immersive Melodies jar
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: libs
+          key: immersive-melodies-${{ hashFiles('gradle.properties') }}
+
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
 
