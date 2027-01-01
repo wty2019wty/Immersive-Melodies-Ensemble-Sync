@@ -102,13 +102,30 @@ public final class ClientMusicPreferences {
         try {
             Data data = GSON.fromJson(Files.readString(FILE), Data.class);
             if (data == null) throw new IOException("Empty music preferences");
-            for (Kind kind : Kind.values()) data.group(kind).remove(null);
+            // 逐字段兜底：Gson 对显式 null 会直接赋值，单字段损坏只丢该字段，不整文件回退
+            if (data.favorites == null) data.favorites = new LinkedHashSet<>();
             data.favorites.remove(null);
+            if (data.excludedMelodies == null) data.excludedMelodies = new LinkedHashSet<>();
+            if (data.excludedInstruments == null) data.excludedInstruments = new LinkedHashSet<>();
+            if (data.excludedEntityTypes == null) data.excludedEntityTypes = new LinkedHashSet<>();
+            if (data.excludedPerformers == null) data.excludedPerformers = new LinkedHashSet<>();
+            for (Kind kind : Kind.values()) data.group(kind).remove(null);
             if (data.names == null) data.names = new LinkedHashMap<>();
             return data;
         } catch (IOException | RuntimeException error) {
-            LogUtils.getLogger().warn("Could not load {}", FILE, error);
+            // 解析失败时先把坏文件改名备份，避免后续 save() 覆盖后无法恢复
+            backupCorruptFile();
+            LogUtils.getLogger().warn("Could not load {}; original file backed up to .bak", FILE, error);
             return new Data();
+        }
+    }
+
+    private static void backupCorruptFile() {
+        Path backup = FILE.resolveSibling(FILE.getFileName() + ".bak");
+        try {
+            Files.move(FILE, backup, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException backupError) {
+            LogUtils.getLogger().warn("Could not back up {}", FILE, backupError);
         }
     }
 
