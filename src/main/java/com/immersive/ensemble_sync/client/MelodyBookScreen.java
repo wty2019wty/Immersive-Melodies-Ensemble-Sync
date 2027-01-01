@@ -29,7 +29,8 @@ import java.util.Locale;
 import java.util.Map;
 
 class MelodyBookScreen extends ImmersiveMelodiesScreen {
-    private static final int INK = 0x402E24, RED = 0x863923, GREEN = 0x21593B, DIM = 0x66523F;
+    // 颜色常量必须带 0xFF alpha 前缀，否则 Font 只在 alpha 为 0 时补不透明，文字会以低不透明度绘制
+    private static final int INK = 0xFF402E24, RED = 0xFF863923, GREEN = 0xFF21593B, DIM = 0xFF66523F;
     private static final int SONG = 11, PERSON = 23, OPTION = 14;
     private static final int TURN_MS = 440;
     private record Tune(ResourceLocation id, String title, Runnable action) {}
@@ -364,7 +365,7 @@ class MelodyBookScreen extends ImmersiveMelodiesScreen {
             graphics.drawString(font, fit(prefix, 22), x + 3, y + 1, DIM, false);
             graphics.drawString(font, fit(tune.title(), width - 43), x + 25, y + 1, selected ? RED : INK, false);
             boolean starred = ClientMusicPreferences.favorite(tune.id());
-            graphics.drawString(font, starred ? "★" : "☆", x + width - 14, y + 1, starred ? 0xa76400 : 0x837568, false);
+            graphics.drawString(font, starred ? "★" : "☆", x + width - 14, y + 1, starred ? 0xFFA76400 : 0xFF837568, false);
             if (hovered) tooltip.add(Component.literal(tune.title()));
         }
         scrollbar(graphics, false, 0, SONG, songs.size());
