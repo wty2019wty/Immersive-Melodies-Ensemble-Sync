@@ -16,6 +16,9 @@ import org.spongepowered.asm.mixin.Shadow;
 public abstract class MelodyUploadListMixin {
     @Shadow protected abstract int getScrollbarPosition();
 
+    // 锚点为上游 0.8.6 AbstractSelectionList#isMouseOver 的签名与几何：
+    // getScrollbarPosition = getX+width+2（宽 6px），命中域扩展到 [getX, getScrollbarPosition+6)。
+    // 已拆到可选配置，上游签名变化时只丢此修复、不阻断启动。
     public boolean isMouseOver(double mouseX, double mouseY) {
         AbstractSelectionList<?> list = (AbstractSelectionList<?>) (Object) this;
         if (mouseY < list.getY() || mouseY > list.getBottom()) return false;

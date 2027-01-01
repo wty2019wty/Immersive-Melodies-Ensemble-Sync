@@ -37,6 +37,8 @@ public final class ClientFollower {
     /** 目标播放状态的镜像宽限刻数：观察值持续该刻数后才镜像，避免多余的暂停/恢复包。 */
     private static final int TARGET_STATE_GRACE_TICKS = 10;
     private static final int MAX_SYNCED_TRACK_INDEX = 16;
+    /** 音轨同步一次最多发出的包数；对端轨道索引异常时只同步到可信上限内，避免阻塞主线程。 */
+    private static final int MAX_TRACK_SYNC_PACKETS = 256;
 
     /** 跟随开始时所在的客户端世界；切换维度/世界后同一实体 ID 可能对应其它实体，需要立即停止跟随。 */
     private static ClientLevel lastLevel;
@@ -111,13 +113,18 @@ public final class ClientFollower {
         mirroredTargetPlaying = false;
         pendingTargetPlaying = false;
         pendingTargetPlayingTicks = 0;
+        lastLevel = null;
     }
 
     /**
      * 每个客户端游戏刻调用。
      */
     public static void tick(Minecraft mc) {
+        // 无活跃跟随时仍要释放旧世界引用，不能直接返回把强引用永久留在静态字段里
         if (targetEntityId == null || followedMelody == null) {
+            if (lastLevel != null && (mc.level == null || lastLevel != mc.level)) {
+                lastLevel = null;
+            }
             return;
         }
         if (mc.player == null || mc.level == null) {
@@ -290,10 +297,17 @@ public final class ClientFollower {
         }
 
         int loadedTrackCount = ClientStateCache.loadedMelodyTrackCount(melody);
-        // 覆盖原版可能使用的全部轨道索引，避免 >15 的旧启用轨道残留
+        // 覆盖原版可能使用的全部轨道索引，避免 >15 的旧启用轨道残留；但发包总数有硬上限，
+        // 对端出现异常大索引时直接放弃同步本次，而不是近乎无上限地发送
         int scanLimit = Math.max(MAX_SYNCED_TRACK_INDEX, loadedTrackCount > 0 ? loadedTrackCount : 0);
         for (int track : wanted) {
             scanLimit = Math.max(scanLimit, track + 1);
+            if (scanLimit > MAX_TRACK_SYNC_PACKETS) {
+                return;
+            }
+        }
+        if (scanLimit > MAX_TRACK_SYNC_PACKETS) {
+            return;
         }
         for (int i = 0; i < scanLimit; i++) {
             PacketDistributor.sendToServer(new TrackToggleMessage(melody, i, wanted.contains(i)));

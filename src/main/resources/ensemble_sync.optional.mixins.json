@@ -1,0 +1,8 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.immersive.ensemble_sync.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["ScreenAccess", "MelodyUploadListMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
