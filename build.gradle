@@ -184,6 +184,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_version            : mod_version,
             mod_authors            : mod_authors,
             mod_description        : mod_description,
+            mod_homepage           : mod_homepage,
             im_range               : im_range,
             neo_range              : neo_range,
     ]
