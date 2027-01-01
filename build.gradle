@@ -115,10 +115,58 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
+// 从 Modrinth CDN 下载 Immersive Melodies 的 jar 到 libs/（libs/ 不入仓库，见 .gitignore）。
+// 下载参数在 gradle.properties 中声明：im_url / im_sha256；校验失败直接让构建失败，
+// 避免使用被篡改或损坏的上游二进制。任务输出声明为文件，保证增量构建时不重复下载。
+def immersiveMelodiesJarProvider = layout.projectDirectory.file("libs/immersive_melodies-neoforge-${im_version}+1.21.1.jar")
+def imUrl = im_url
+def imSha256 = im_sha256
+def imJarFile = immersiveMelodiesJarProvider.asFile
+def fetchImmersiveMelodies = tasks.register("fetchImmersiveMelodies") {
+    description = "下载编译依赖 Immersive Melodies 的 jar 到 libs/ 并校验 SHA-256"
+    outputs.file(imJarFile)
+    inputs.property("im_url", imUrl)
+    inputs.property("im_sha256", imSha256)
+    // 文件存在且校验通过才跳过；不存在或校验不一致时都要重新下载
+    onlyIf {
+        if (!imJarFile.exists()) return true
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+        imJarFile.withInputStream { input ->
+            byte[] buffer = new byte[8192]
+            int read
+            while ((read = input.read(buffer)) != -1) { digest.update(buffer, 0, read) }
+        }
+        def ok = digest.digest().encodeHex().toString().equalsIgnoreCase(imSha256)
+        return !ok
+    }
+    doLast {
+        imJarFile.parentFile.mkdirs()
+        logger.lifecycle("下载 Immersive Melodies 依赖: ${imUrl}")
+        imJarFile.withOutputStream { out ->
+            new URL(imUrl).openStream().withCloseable { input -> input.transferTo(out) }
+        }
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+        imJarFile.withInputStream { input ->
+            byte[] buffer = new byte[8192]
+            int read
+            while ((read = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, read)
+            }
+        }
+        def actual = digest.digest().encodeHex().toString()
+        if (!actual.equalsIgnoreCase(imSha256)) {
+            imJarFile.delete()
+            throw new GradleException("Immersive Melodies jar 的 SHA-256 校验失败: 期望 ${imSha256}, 实际 ${actual}。已删除损坏文件，请重新构建。")
+        }
+        logger.lifecycle("Immersive Melodies 依赖校验通过: ${imJarFile.name}")
+    }
+}
+
 dependencies {
-    // Immersive Melodies 1.21.1 NeoForge 0.8.6（仅编译与本地开发运行使用，不进产物也不进入发布 POM）
-    compileOnly files("libs/immersive_melodies-neoforge-0.8.6+1.21.1.jar")
-    localRuntime files("libs/immersive_melodies-neoforge-0.8.6+1.21.1.jar")
+    // Immersive Melodies 1.21.1 NeoForge（仅编译与本地开发运行使用，不进产物也不进入发布 POM）
+    // jar 不入仓库：由 fetchImmersiveMelodies 任务从 Modrinth CDN 下载到 libs/ 并校验 SHA-256
+    compileOnly files(immersiveMelodiesJarProvider, fetchImmersiveMelodies)
+    localRuntime files(immersiveMelodiesJarProvider, fetchImmersiveMelodies)
 
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime

@@ -40,7 +40,9 @@ Immersive Melodies 的 **NeoForge 1.21.1 纯客户端附属模组**：在原版�
 
 ## 构建
 
-需要 Java 21。`libs/immersive_melodies-neoforge-0.8.6+1.21.1.jar` 仅作为编译/开发运行依赖，不会打进模组产物；模组要求 Immersive Melodies 版本在 `[0.8.6, 0.9.0)` 范围内。
+需要 Java 21。Immersive Melodies 仅作为编译/开发运行依赖，不会打进模组产物；模组要求其版本在 `[0.8.6, 0.9.0)` 范围内。
+
+该依赖的 jar 不入仓库：构建时由 `fetchImmersiveMelodies` 任务从 Modrinth CDN 下载到本地 `libs/`（已被 `.gitignore` 忽略），下载后按 `gradle.properties` 中的 `im_sha256` 校验，校验失败会中断构建。`libs/` 下的 jar 为第三方 GPL-3.0 组件、仅供本地编译使用，不属于本项目 MIT 授权范围，请从上游 Modrinth 页面获取。
 
 ```bash
 # Windows
