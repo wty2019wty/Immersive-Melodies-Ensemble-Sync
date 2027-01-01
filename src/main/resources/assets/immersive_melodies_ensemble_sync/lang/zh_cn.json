@@ -41,7 +41,6 @@
   "message.immersive_melodies_ensemble_sync.follow.lost": "已停止跟随（目标离开、超出范围或更换了曲目）。",
   "message.immersive_melodies_ensemble_sync.follow.lost_no_instrument": "已停止跟随：你手中已经没有乐器了。",
   "message.immersive_melodies_ensemble_sync.follow.timeout": "已停止跟随：等待服务端切换曲目超时。",
-  "message.immersive_melodies_ensemble_sync.follow.sync_mismatch": "已停止跟随：与目标的播放状态不一致。",
 
   "chat.immersive_melodies_ensemble_sync.prefix": "[合奏] ",
   "chat.immersive_melodies_ensemble_sync.started": "合奏开始：%s（%s）",

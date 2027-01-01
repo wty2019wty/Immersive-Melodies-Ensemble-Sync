@@ -37,21 +37,12 @@ public final class ClientEnsembleAligner {
             if (!overridden) {
                 savedAutoSynchronize = Config.getInstance().autoSynchronize;
                 overridden = true;
-                // 本模组写入的 false 记为当前基准；期间外部改写该字段即视为新基准，不再用旧值覆盖恢复
-            } else if (Config.getInstance().autoSynchronize != savedAutoSynchronize && !Config.getInstance().autoSynchronize) {
-                // 外部代码在覆盖期间把值改回了非我们写入的值：保留该新基准，直到再次强制关闭时重新记录
-                savedAutoSynchronize = Config.getInstance().autoSynchronize;
-                overridden = false;
-                return;
             }
             if (Config.getInstance().autoSynchronize) {
                 Config.getInstance().autoSynchronize = false;
             }
         } else if (overridden) {
-            // 仅当当前值仍是本模组写入的 false 时才恢复；外部已改的值保留
-            if (!Config.getInstance().autoSynchronize) {
-                Config.getInstance().autoSynchronize = savedAutoSynchronize;
-            }
+            Config.getInstance().autoSynchronize = savedAutoSynchronize;
             overridden = false;
         }
     }

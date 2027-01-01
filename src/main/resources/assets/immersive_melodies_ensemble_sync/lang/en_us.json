@@ -41,7 +41,6 @@
   "message.immersive_melodies_ensemble_sync.follow.lost": "Follow stopped (target left, went out of range, or changed melody).",
   "message.immersive_melodies_ensemble_sync.follow.lost_no_instrument": "Follow stopped: you are no longer holding an instrument.",
   "message.immersive_melodies_ensemble_sync.follow.timeout": "Follow stopped: timed out waiting for the server to switch melody.",
-  "message.immersive_melodies_ensemble_sync.follow.sync_mismatch": "Follow stopped: playback state does not match the target.",
 
   "chat.immersive_melodies_ensemble_sync.prefix": "[Ensemble] ",
   "chat.immersive_melodies_ensemble_sync.started": "Ensemble started: %s (%s)",
