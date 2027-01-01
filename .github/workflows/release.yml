@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - 'v*'
-  # workflow_dispatch 仅验证构建（仍上传 artifact），不创建 GitHub Release；正式发布请打 v* 标签。
   workflow_dispatch:
 
 permissions:
