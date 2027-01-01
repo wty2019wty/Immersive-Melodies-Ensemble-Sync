@@ -28,6 +28,16 @@ sourceSets.main.resources {
 
 repositories {
     // Add here additional repositories if required by some of the dependencies below.
+    mavenCentral()
+}
+
+sourceSets {
+    test {
+        // 测试类路径需要包含主代码的编译/运行时类路径（NeoForge 合并 jar、Immersive Melodies jar 等），
+        // 否则纯逻辑测试无法引用 ResourceLocation、Component 等 Minecraft 类。
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
 }
 
 base {
@@ -168,6 +178,14 @@ dependencies {
     // 版本统一由 gradle.properties 的 im_version / im_file / im_range 声明，mods.toml 模板引用同一属性。
     compileOnly files(immersiveMelodiesJarProvider, fetchImmersiveMelodies)
     localRuntime files(immersiveMelodiesJarProvider, fetchImmersiveMelodies)
+    // JUnit 5 单元测试（仅覆盖纯逻辑，./gradlew test / build 时自动运行）
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
